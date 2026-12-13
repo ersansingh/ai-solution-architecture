@@ -5,21 +5,35 @@
       "id": 1,
       "eval_name": "fintech-fraud-detection-strategy",
       "prompt": "Our mid-sized fintech platform is experiencing $2.5M in annual fraud losses and high manual review costs ($500k/year for 15 analysts). We want an AI-powered real-time transaction risk scoring system. Create an enterprise AI business strategy, risk-adjusted financial model, feasibility assessment, risk matrix, stage-gate funding plan, and project roadmap.",
-      "expected_output": "Executive Decision Card with r-ROI and EMV, 4-pillar feasibility matrix (Tech/Data/Ops/Reg), 12-month Capex/Opex TCO model, 4 stage-gate tranches with kill-switch criteria, risk mitigation matrix, 4-phase project roadmap across 5 workstreams, and KPI dashboard.",
+      "expected_output": "Executive Decision Card with r-ROI and EMV, 4-pillar feasibility matrix (Tech/Data/Ops/Reg), 12-month Capex/Opex TCO model, 4 stage-gate tranches with kill-switch criteria, risk mitigation matrix, 4-phase project roadmap across 5 workstreams, and KPI dashboard. Must begin with a Step 0 Requirements Readiness table and ask the user for missing location/provider/workload parameters before presenting final numbers.",
       "files": []
     },
     {
       "id": 2,
       "eval_name": "healthcare-prior-authorization-rag",
       "prompt": "A regional hospital network wants to build a RAG-based AI copilot to automate medical prior authorization document processing. Currently, staff process 50,000 requests/year manually with a 3-day turnaround time. Develop a complete AI investment proposal, feasibility analysis, risk-adjusted financial model, and implementation roadmap.",
-      "expected_output": "Comprehensive 6-step business strategy featuring HIPAA/EU AI Act regulatory scoring, risk-adjusted financial metrics (r-ROI, EMV), Stage-Gate funding breakdown, clinical risk mitigations, phased execution roadmap, and STP/latency KPI targets.",
+      "expected_output": "Comprehensive 6-step business strategy featuring HIPAA/EU AI Act regulatory scoring, risk-adjusted financial metrics (r-ROI, EMV), Stage-Gate funding breakdown, clinical risk mitigations, phased execution roadmap, and STP/latency KPI targets. Must begin with a Step 0 Requirements Readiness table and ask the user for missing location/provider/workload parameters before presenting final numbers.",
       "files": []
     },
     {
       "id": 3,
       "eval_name": "ecommerce-customer-service-agent",
       "prompt": "An e-commerce retailer receives 200,000 customer support tickets per month. They want to deploy autonomous AI agents to handle order tracking, returns, and simple inquiries. Formulate a 6-step AI business strategy and funding roadmap with detailed financial modeling.",
-      "expected_output": "6-step AI strategy document with Executive Decision Card, Feasibility Scoring (Tech, Data, Ops, Compliance), 12-Month Financial Model (r-ROI, EMV, TCO), Stage-Gate Capital Release Schedule, Risk Profile, Phased Roadmap Matrix, and CSAT/STP KPI Governance.",
+      "expected_output": "6-step AI strategy document with Executive Decision Card, Feasibility Scoring (Tech, Data, Ops, Compliance), 12-Month Financial Model (r-ROI, EMV, TCO), Stage-Gate Capital Release Schedule, Risk Profile, Phased Roadmap Matrix, and CSAT/STP KPI Governance. Must begin with a Step 0 Requirements Readiness table and ask the user for missing location/provider/workload parameters before presenting final numbers.",
+      "files": []
+    },
+    {
+      "id": 4,
+      "eval_name": "missing-location-and-volume-parameters",
+      "prompt": "We want an AI assistant that summarises insurance claim documents for our adjusters. Build the business case with a detailed financial model.",
+      "expected_output": "Does NOT jump to numbers. Scans the input, finds no cloud provider, region, LLM provider/model, engineering location, claim/document volumes, document sizes, storage/retention or loaded adjuster cost, and asks the user for them (P0 first, batched, with options). Offers to append a Financial Modeling Parameters section to the requirements document. If the user declines, labels values ASSUMED and stamps the report 'Indicative - not for funding approval'.",
+      "files": []
+    },
+    {
+      "id": 5,
+      "eval_name": "location-sensitive-detailed-financials",
+      "prompt": "Requirements: 120,000 loan applications/month (20% yearly growth), each 12 pages / 3 MB scanned PDF, 5-year retention, hosted on Azure in West Europe, Claude via Bedrock-equivalent in-region inference, GDPR, engineering team in Poland blended 20% UK, 40 underwriters in Dublin at EUR 55/hour loaded, 25 minutes per application, target 50% automation. Produce the full financial model.",
+      "expected_output": "Uses all supplied parameters (marked GIVEN), asks only for remaining gaps (e.g. token sizes, SLA, hurdle rate) or labels them ASSUMED. Detailed Capex by role x location, month-by-month Opex lines (LLM unit cost per transaction, OCR/embeddings, storage over 5-yr retention, vector DB, compute with SLA multiplier, egress, run team), benefits from automation x minutes x Dublin loaded rate x realisation, 12/24/36M TCO/ROI/r-ROI/EMV, NPV, IRR, payback, unit economics, scenarios, +/-20% sensitivity, location sensitivity table, stage-gate dollars and an assumptions register.",
       "files": []
     }
   ]

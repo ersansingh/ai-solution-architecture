@@ -1,191 +1,246 @@
 # AI Algorithm & Model Recommendation Report: Enterprise Network Intrusion & Zero-Day Anomaly Detection
 
-> **Paradigm**: Unsupervised Learning (Anomaly & Outlier Detection), evolving to Hybrid Semi-Supervised  
-> **Problem Statement**: `lab-ai-algorithm-selection/network-anomaly-detection/network-anomaly-detection.md`  
-> **Skill**: `.agents/skills/ai-algorithm-selector/SKILL.md`  
+> **Paradigm**: Unsupervised Learning (Anomaly / Novelty Detection on streaming tabular telemetry), evolving to Hybrid Semi-Supervised
+> **Problem Statement**: `lab-ai-algorithm-selection/network-anomaly-detection/network-anomaly-detection.md`
+> **Skill**: `.agents/skills/ai-algorithm-selector/SKILL.md`
 > **Reference Matrix**: `.agents/skills/ai-algorithm-selector/references/algorithm-taxonomy-and-selection-matrix.md`
+> **Template**: `.agents/skills/ai-algorithm-selector/templates/algorithm-recommendation-template.md`
 
 ---
 
 ## 1. Executive Summary
 
-A global telecom and enterprise security provider needs to detect zero-day intrusions, unauthorized access, and data exfiltration across a backbone producing **500,000 NetFlow/IPFIX events per second** (~43 billion records, ~2.5 TB per day). The current Snort/Suricata signatures and fixed bandwidth thresholds cannot see novel attacks, and over 90% of their alerts are false positives. There are **no labels for novel attacks**, and the estimated contamination rate is **0.05%–0.1%**. Scoring must take **< 10 ms per flow** on CPU/GPU edge nodes at perimeter routers, and every alert must name the **top 3 contributing features** for SOC analysts.
+A global telecom and enterprise security provider needs to find zero-day intrusions, unauthorized access and data exfiltration on a backbone that produces **500,000 NetFlow/IPFIX flow events per second** (about 43 billion records and 2.5 TB per day). Today's Snort/Suricata signatures and fixed bandwidth thresholds cannot see new attacks, and more than 90% of their alerts are false positives. There are **no labels for new attacks**, and the estimated contamination rate is **0.05%–0.1%**. Each flow must be scored in **under 10 ms** on CPU/GPU edge nodes at perimeter routers. Every alert must name its **top 3 contributing features** so SOC analysts can read it.
 
-We recommend a **streaming unsupervised anomaly detection architecture** built on **Isolation Forest** as the primary scoring model. It is trained on a rolling baseline of recent traffic, enriched with **windowed per-entity behavioural features** computed in Apache Flink, exported to **ONNX** and served on **Triton (ONNX Runtime CPU backend)**. Attribution comes from **TreeSHAP / DIFFI path-depth attribution**. To keep inside the latency budget, it is computed asynchronously and only for the ~0.1% of flows that cross the alert threshold. A **shallow Dense Autoencoder** is the alternative and the planned second stage of a score ensemble. It catches the correlated, multi-feature anomalies that axis-parallel trees can miss. A **robust statistical baseline** (per-feature MAD z-scores with EWMA per-entity thresholds) sets the performance floor. As SOC analysts label alerts, the system should become a **hybrid semi-supervised** pipeline: a LightGBM re-ranker trained on analyst decisions and placed on top of the unsupervised score to cut false positives further.
+The recommended design is a **streaming unsupervised anomaly detector**. **Isolation Forest (iForest)** is the main scoring model. It is trained on rolling, per-network-segment baselines of normal traffic. Apache Flink adds **per-entity behavioural window features** to each flow. The model is exported to **ONNX** and served on **Triton Inference Server (ONNX Runtime, CPU)**. The top 3 attribution features come from **TreeSHAP**. TreeSHAP runs **asynchronously and only for flows above the alert threshold** (about 0.01%–0.1% of traffic), so it never uses the 10 ms scoring budget. A **shallow dense Autoencoder** is the Rank-2 alternative and the planned second member of a score ensemble. It catches correlated, multi-feature deviations that axis-parallel trees can miss, and its per-feature reconstruction error gives attribution directly. A **robust statistical baseline** sets the performance floor and is the always-on fallback for the 99.99% availability target. The baseline uses MAD-based robust z-scores and EWMA per-entity thresholds. Once SOC analysts start labelling triaged alerts, a **LightGBM alert re-ranker** trained on their decisions is added on top of the unsupervised score. This semi-supervised step is the main lever for cutting false positives by 65% or more.
 
-Expected outcome: MTTD falls from 48 hours to **< 30 seconds**, and incident-level alert noise drops by **≥ 65%**. P99 scoring latency should be **~1–3 ms per flow** under micro-batching, well inside the 10 ms SLA. **Confidence: Medium-High.** The algorithm choice is mature and fits the constraints well. The main uncertainty is how well the stated metrics can be measured without labels, and an arithmetic conflict between the Precision@Top-1% target and the stated contamination rate (see Sections 10 and 15).
+Expected outcome: MTTD falls from 48 hours to **under 30 seconds**, and alert noise drops by **65% or more** after alerts are grouped into incidents. Batched P99 scoring latency should be about **1–3 ms per flow**, well inside the 10 ms SLA. **Confidence: Medium-High.** The algorithms are mature and fit the constraints. Two things lower confidence. First, without labels, the KPIs depend on how good the audit and red-team evaluation sets are. Second, the stated targets contain **two arithmetic conflicts**: Precision@Top-1% against the contamination rate, and per-flow FPR against the event volume. The SOC and CISO must restate these targets before the acceptance gates are fixed (see Sections 10 and 15).
 
 ---
 
 ## 2. Business Problem Analysis
 
-* **Business Objective**: Detect novel (zero-day) network threats, intrusions, and data exfiltration in real time without depending on known signatures or historical threat labels, and automate first-line threat isolation for the SOC.
+* **Business Objective**: Detect new (zero-day) network threats, intrusions and data exfiltration in real time, without depending on known signatures or historical threat labels, and automate first-line threat isolation for the SOC.
 * **Current Process**: Static Snort/Suricata signature rules, fixed bandwidth threshold alerts, manual firewall log review, and forensics after exfiltration has already happened.
 * **Pain Points**:
-  * Signature systems are blind to polymorphic malware, novel exploit variants, and encrypted command-and-control channels.
-  * Over 90% of alerts are false positives, which causes severe analyst fatigue.
-  * MTTD for zero-day threats is about 48 hours, so detection happens after the damage.
-  * The event volume (500K events/s) is far beyond what people can review.
-* **Expected Outcome**: Zero-day detection within 10 seconds of onset; ≥ 65% reduction in false-positive alerts; prevention of high-severity exfiltration; automated first-stage isolation (quarantine VLAN, firewall block recommendations).
+  * Signature systems cannot see polymorphic malware, new exploit variants or encrypted C2 channels.
+  * Fixed single-feature thresholds ignore context such as host role, time of day and peer group, so more than 90% of alerts are false positives.
+  * Zero-day MTTD is about 48 hours, so detection comes after the breach rather than during it.
+  * 500K events/s is far beyond what people can review, so analysts are fatigued and real threats get missed.
+* **Expected Outcome**: Detection within 10 s of onset; at least 65% fewer false-positive alerts; prevention of high-severity exfiltration; automated first-stage isolation (quarantine VLAN or firewall block, gated by policy).
 * **Success Criteria**:
-  * *Business KPIs*: MTTD < 30 s (from 48 h); SOC alert noise reduced ≥ 65%; 99.99% monitoring availability.
-  * *Technical KPIs*: Precision@K (top 1% anomaly scores) ≥ 88% on historical audit sets; FPR ≤ 0.5%; < 10 ms streaming scoring latency per flow event; ≥ 500K flow records/s ingestion throughput.
-* **Stakeholders**: SOC analysts (Tier 1–3), CISO and security leadership, network operations (NOC), incident response teams, compliance/audit (ISO 27001, SOC 2), and platform/MLOps engineering.
+  * *Business KPIs*: MTTD under 30 s (from 48 h); SOC alert noise down by at least 65%; 99.99% monitoring availability.
+  * *Technical KPIs*: Precision@K (top 1% of scores) of at least 88% on historical audit sets; FPR of at most 0.5%; under 10 ms streaming scoring latency per flow; ingestion of at least 500K flow records/s.
+* **Stakeholders**: SOC analysts (Tier 1–3), incident response, CISO and security leadership, Network Operations (NOC), compliance and internal audit (ISO 27001, SOC 2), and platform/MLOps engineering.
 * **Constraints**:
-  * **Latency**: < 10 ms per flow, end to end at the scoring service.
-  * **Compute**: Edge CPU/GPU nodes at perimeter routers, so models must be small, ONNX-exportable, and deterministic.
-  * **Explainability**: Mandatory per-alert top-3 feature attribution in analyst-readable form.
-  * **Compliance**: ISO 27001, SOC 2 Type II, and non-intrusive inspection, which means flow metadata only and no payload content retention.
-  * **Availability**: 99.99%, so failure must be graceful (fall back to the statistical baseline and existing signatures).
+  * **Latency**: Under 10 ms per flow at the scoring service.
+  * **Compute**: Edge CPU/GPU nodes at perimeter routers. Models must be small, ONNX-exportable, deterministic and quick to load.
+  * **Explainability**: Every alert must carry a top-3 feature attribution that analysts can read.
+  * **Compliance**: ISO 27001, SOC 2 Type II, and non-intrusive inspection. Only flow metadata is used; payload content is never inspected or kept. "Payload entropy" must be computed at the exporter as a single number.
+  * **Availability**: 99.99%. Failure must be graceful: fall back to the statistical baseline plus the existing signatures.
 
 ---
 
 ## 3. AI Suitability Assessment
 
 * **Alternatives Considered**:
-  * **Signature rules (Snort/Suricata)**: Already in place. They work well for *known* threats and should stay as a complementary layer, but by definition they cannot detect zero-days.
-  * **Fixed thresholds / business rules**: Single-feature limits (for example, bytes out > X) are what produce today's 90% false-positive rate. They cannot model the joint distribution of 42 interacting features or per-entity baselines.
-  * **SQL / BI dashboards**: Useful for retrospective hunting, but not real time and not able to spot multivariate deviations.
-  * **Supervised classification (XGBoost on labeled attacks)**: Not viable as the primary approach. There are no labels for novel attacks, and a supervised model learns only the attacks it has already seen, which defeats the zero-day goal.
-  * **RAG / Generative AI**: Not suitable for the scoring path (latency of hundreds of ms, cost at 500K events/s). An LLM *could* help later for alert summarization and triage narratives, off the critical path.
-  * **Graph analytics**: Valuable for lateral-movement and campaign-level detection, but a later phase, not the core per-flow detector.
-* **Why ML Is Recommended**: The task is to model the *normal* multivariate distribution of high-dimensional, non-stationary traffic and flag deviations in it. Rules cannot express this, and labels do not exist for it. Unsupervised density/isolation-based anomaly detection is the standard, proven way to find "unknown unknowns." It turns 500K events/s into a ranked, explainable alert stream that the SOC can act on.
-* **Why ML Is NOT Recommended (scope limits)**: ML should **not replace** signature-based IDS for known threats (signatures are cheaper and precise there), and it should **not autonomously enforce** high-impact blocks without a human or a policy gate. Automated isolation should be limited to reversible, low-blast-radius actions at first.
+
+| Alternative | Verdict | Reasoning |
+| :--- | :--- | :--- |
+| Signature IDS (Snort/Suricata) | **Keep as complementary layer** | Precise and cheap for *known* threats, but cannot detect zero-days by definition. |
+| Fixed thresholds / business rules | **Reject as primary** | Single-feature limits are what cause today's 90%+ false-positive rate. They cannot model the joint distribution of 42 interacting features or per-host baselines. |
+| SQL / BI dashboards | **Reject for detection** | Retrospective threat hunting only. Not real time and not multivariate. |
+| Supervised classifier (XGBoost on labelled attacks) | **Reject as primary; adopt later as re-ranker** | There are no labels for new attacks, and a supervised model only learns attacks it has already seen, which defeats the zero-day goal. It becomes useful once analyst feedback exists (Phase 11). |
+| RAG / Generative AI | **Reject for scoring path** | Hundreds of ms of latency and very high cost at 500K events/s. An optional later use is summarising alerts for triage, off the critical path. |
+| Graph analytics / GNN | **Defer to later phase** | Valuable for lateral movement and multi-stage campaigns, but too heavy for per-flow scoring under 10 ms. |
+| Mathematical optimization | **Not applicable** | No allocation or scheduling decision to optimise. |
+
+* **Why ML Is Recommended**: The goal is to model the *normal* multivariate behaviour of high-volume, non-stationary traffic and flag deviations from it. Rules cannot express that, and labels for it do not exist. Unsupervised isolation and reconstruction methods are the proven way to surface "unknown unknowns" at this scale. They turn 500K events/s into a ranked, explained alert stream that the SOC can act on.
+* **Where ML Is NOT Recommended**: ML should **not replace** signature IDS for known threats. It should also **not enforce irreversible blocks on its own**. Automated isolation starts with reversible, low-blast-radius actions (rate-limiting, quarantine VLAN with auto-expiry) behind a SOAR policy gate, plus human approval for critical assets.
 
 ---
 
 ## 4. Problem Classification
 
-* **ML Task Category**: Anomaly / Outlier Detection (novelty detection on streaming tabular telemetry), with a secondary ranking task (prioritizing alerts for SOC triage).
-* **Data Modality**: Structured tabular time-series / streaming events (NetFlow/IPFIX records with 42 numerical and categorical attributes), with implicit graph structure (source/destination hosts).
-* **Learning Paradigm**: Unsupervised Learning (primary), moving to Hybrid Semi-Supervised once analyst feedback labels build up.
-* **Execution Mode**: Real-time streaming (Kafka → Flink → Triton) with micro-batched inference at edge nodes; offline daily/rolling retraining.
-* **Classification Reasoning**: The target ("significant deviation from baseline behaviour") is defined by distribution, not by labeled classes. Labels for novel attacks are absent by definition, and the 0.05–0.1% contamination rate fits the "rare and different" assumption that isolation- and reconstruction-based detectors rely on. The data is tabular and medium-dimensional (42 features), so tree-based isolation methods are well suited and deep sequence models are not needed for the core detector.
+* **ML Task Category**: Anomaly / Novelty Detection (primary). There is also a secondary **ranking** task (prioritising alerts for SOC triage) and an **attribution** task (top-3 feature explanation).
+* **Data Modality**: Structured tabular streaming events (NetFlow/IPFIX, 42 attributes) with time-series behaviour per entity. There is an implicit graph (host-to-host communication), which is used through aggregated features rather than graph models in Phase 1.
+* **Learning Paradigm**: Unsupervised, moving to Hybrid Semi-Supervised (unsupervised detector plus a supervised re-ranker trained on analyst feedback).
+* **Execution Mode**: Real-time streaming (Kafka → Flink → Triton) at perimeter edge nodes, with offline daily retraining.
+* **Classification Reasoning**: Labels are absent and the target is defined as *deviation from the baseline distribution* (problem statement §6). That is the definition of novelty detection. The required output (a continuous score from 0 to 1, a binary flag and top-3 attribution) maps directly to anomaly scoring, threshold calibration and feature attribution.
 
 ---
 
 ## 5. Data Assessment
 
 ### Data Type
-* Streaming structured telemetry (NetFlow/IPFIX), which is semi-structured at ingestion and normalized to a fixed 42-attribute schema.
-* Implicit temporal structure (inter-arrival times, per-host sequences) and graph structure (host-to-host communication).
+* Structured streaming telemetry (NetFlow v9 / IPFIX), numerical and categorical, keyed by entity (source IP, destination IP, port, ASN, segment).
 
 ### Data Quality
-* **Dataset Size**: 500K events/s, ~43B records/day, ~2.5 TB/day. Training does not need the full volume; stratified subsamples of 1–10M recent flows per segment are enough for Isolation Forest (the algorithm subsamples 256–4,096 points per tree by design).
-* **Features**: 42 NetFlow/IPFIX attributes. These are mostly continuous (flow duration, packet/byte rates, byte ratios, TCP window sizes, SYN/ACK ratios, payload entropy, inter-arrival time statistics), plus categorical/high-cardinality fields (ports, protocols, IPs/ASNs).
-* **Label Availability**: Unlabeled. Limited weak labels are available from historical incident audit sets, existing signature hits (known-attack proxies), and red-team exercises.
-* **Missing Values**: Assumed low to moderate (< 5%). Missing TCP fields on UDP/ICMP flows are *structurally* missing, not randomly missing, and must be handled per protocol.
-* **Class Imbalance**: Severely imbalanced, with an estimated 0.05%–0.1% contamination (1:1,000 to 1:2,000).
-* **Outliers**: Benign heavy-tailed outliers are very common (backups, CDN bursts, software updates, scanners run by IT). These are the main source of false positives and must be modeled as normal through per-entity baselines and allow-lists.
-* **Historical Depth**: Assumed ≥ 30–90 days of retained flow logs for building baselines and capturing weekly seasonality.
-* **Overall Data Quality**: **Medium-High.** Volume and feature richness are excellent and the schema is standardized. Quality is limited by the lack of labels, non-stationarity (concept drift from new services and topology changes), and possible baseline contamination with undetected ongoing attacks.
+
+| Attribute | Assessment |
+| :--- | :--- |
+| **Dataset Size** | About 43 B records/day, 2.5 TB/day. A 14-day training window is about 600 B records. **Training uses stratified subsampling** (iForest needs only 256 to 4,096 samples per tree; the AE trains on 50–200 M sampled flows). |
+| **Features** | 42 raw attributes: flow duration, packet/byte rates, byte ratios, TCP window, SYN/ACK ratios, payload entropy, port frequencies, inter-arrival statistics. Mostly continuous and heavy-tailed, plus a few categorical fields (protocol, port, TCP flags). |
+| **Label Availability** | Unlabelled. *Assumption*: a small historical audit set of confirmed incidents exists (the problem statement refers to "historical audit sets"), and signature/threat-intelligence hits can serve as weak labels for evaluation only. |
+| **Missing Values** | Mostly *structural*, not random. TCP-only fields are empty for UDP/ICMP, and some exporters do not populate optional IPFIX fields. Expected 5–20% on protocol-specific fields. |
+| **Class Imbalance** | Severe: 0.05%–0.1% contamination, about 1:1,000 to 1:2,000. |
+| **Outliers** | Many benign outliers (backups, patch distribution, CDN bursts, scanner appliances). These are the main source of false positives and need allow-listing or segment-level modelling. |
+| **Historical Depth** | *Assumption*: at least 30–90 days of flow logs kept in the data lake. That covers weekly seasonality and month-end patterns. |
+| **Overall Data Quality** | **Medium-High**. Telemetry is machine-generated and consistent. The weaknesses are exporter heterogeneity, sampling (1:N sampled NetFlow skews rates), clock skew, and the lack of labels. |
 
 ---
 
 ## 6. Recommended Learning Paradigm
 
-* **Selected Paradigm**: **Unsupervised Learning (Anomaly Detection)**, designed to become **Hybrid Semi-Supervised** (unsupervised detector plus a supervised re-ranker trained on analyst feedback).
+* **Selected Paradigm**: **Unsupervised anomaly detection** trained on rolling baselines of normal traffic. It evolves into **Hybrid Semi-Supervised**, in which a supervised re-ranker learns from SOC triage outcomes.
 * **Justification**:
-  * Zero-day detection needs a model of *normal*, not a model of *known bad*. Unsupervised methods generalize to attack types that have never been seen.
-  * The low contamination rate (≤ 0.1%) makes training on raw production traffic workable for robust methods such as Isolation Forest, with a `contamination` prior to calibrate thresholds.
-  * The < 10 ms per-event CPU latency and per-alert explainability requirement favour tree ensembles over deep models (see the latency/explainability spectrum in the reference matrix: Isolation Forest is in the "< 10 ms" tier).
-  * The semi-supervised phase uses SOC dispositions (true positive / benign / false positive) to learn site-specific "benign weirdness," which is the main way to reach the ≥ 65% noise reduction target.
+  * There are no labels for the target class (zero-day attacks), so supervised learning would only ever learn yesterday's attacks.
+  * The anomaly definition is explicitly distributional: a deviation from baseline behaviour.
+  * Contamination below 0.1% means models trained on raw traffic learn "normal" well. Contamination is trimmed further by removing flows that the previous model and the signatures flagged.
+  * The semi-supervised step lets FP reduction keep improving without giving up zero-day coverage, because the unsupervised score is still a required input.
 * **Alternatives Considered**:
-  * **Supervised Learning**: Rejected as primary because there are no labels for novel attacks and it would overfit to known attack families. It is kept for the Phase 2 re-ranker.
-  * **Self-Supervised Deep Learning (sequence transformers over flow sequences)**: Rejected for the critical path because of latency, GPU cost at edge nodes, and weak explainability. It could be an offline hunting tool later.
-  * **Graph ML (GNNs for lateral movement)**: Deferred to a later phase. It targets campaign-level detection rather than per-flow scoring.
-  * **Reinforcement Learning (automated response)**: Rejected. The response policy should be deterministic and auditable for SOC 2 / ISO 27001.
+  * *Supervised only*: rejected, since it cannot generalise to new attacks.
+  * *Self-supervised sequence models (Transformer over flow sequences)*: strong research results, but they break the edge latency and compute constraints and are hard to explain. Revisit for offline threat hunting.
+  * *Reinforcement Learning for automated response*: premature and risky. Policy-gated SOAR playbooks are safer and can be audited.
+  * *Graph ML (GNN on host communication graph)*: deferred to a later phase for lateral-movement and campaign detection.
 
 ---
 
 ## 7. Top Three Algorithms
 
-### Rank 1 (Recommended): Isolation Forest (with Extended Isolation Forest evaluation)
-* **Model Category**: Tree-based ensemble isolation anomaly detector.
-* **Specific Implementation**: `scikit-learn` `IsolationForest` (200–300 trees, `max_samples` 512–2048, `contamination` ≈ 0.001), exported via `skl2onnx` to ONNX and served on Triton's ONNX Runtime CPU backend. Separate models per traffic segment (for example, per protocol family or per perimeter zone). Benchmark Extended Isolation Forest (`eif`/`isotree`), which removes the axis-parallel scoring artifacts at little cost. Use `isotree` if ONNX export of EIF is not needed.
+### Rank 1 (Recommended): Isolation Forest
+* **Model Category**: Ensemble of random isolation trees (unsupervised, tree-based).
+* **Specific Implementation**: `scikit-learn` `IsolationForest` (n_estimators 100–300, max_samples 256–4,096, max_features 0.7–1.0), exported with `skl2onnx` to ONNX (`ai.onnx.ml` TreeEnsemble ops) and served on the **Triton ONNX Runtime backend (CPU)**. Use one model per network segment (DMZ, data centre, user LAN, partner links), because "normal" differs sharply between segments. Attribution comes from `shap.TreeExplainer` (TreeSHAP supports iForest), with DIFFI as a cheaper fallback.
 * **Why Recommended**:
-  * **Business fit and data suitability**: Designed for the "few and different" anomaly profile at 0.05–0.1% contamination. It needs no labels, handles mixed-scale continuous features without distance metrics, and is robust to irrelevant features. It is the matrix's primary recommendation for "Unsupervised Tabular Anomaly Detection (Zero Historical Labels)."
-  * **Latency and throughput compliance**: Inference is O(trees × log₂(max_samples)), about 2,500 node comparisons per flow, which means microseconds per event on CPU. ONNX Runtime with micro-batches of 256–1,024 flows sustains 500K events/s across a modest edge CPU fleet with P99 well under 10 ms. Training on subsamples takes seconds to minutes, so frequent rolling retrains for drift are cheap.
-  * **Explainability and production readiness**: TreeSHAP natively supports `IsolationForest`. DIFFI (Depth-based Isolation Forest Feature Importance) gives cheaper per-sample attribution. Both give the required top-3 features (for example, "SYN/ACK ratio 14σ above host baseline + outbound payload entropy 7.9 bits/byte"). The library is mature and the model is deterministic, small (a few MB), and easy to version and audit.
+  * **Business and data fit**: Designed for unlabelled, low-contamination tabular data. It isolates rare points in few splits, which matches sparse attacks among 42 mixed-scale features. It needs no feature scaling and handles heavy tails well.
+  * **Latency and scale**: Scoring is about 200 trees × depth ~8–12 comparisons, roughly 5–20 µs per flow in batched ONNX Runtime on one CPU core. The 10 ms SLA is easily met on CPU-only edge nodes, so the GPU stays free for the AE. Training on subsamples takes minutes, which allows daily per-segment retraining. *(Throughput estimates must be benchmarked on the target edge hardware in Phase 5.)*
+  * **Explainability and production readiness**: TreeSHAP gives exact per-feature contributions, which map directly to the required "top-3 features" output (for example, *"SYN/ACK ratio +0.21, outbound payload entropy +0.14, distinct dst ports in 60 s +0.09"*). The tooling (sklearn → ONNX → Triton) is mature and deterministic, which suits ISO 27001 change control.
+* **Known weakness**: Axis-parallel splits can miss anomalies that exist only as *correlations* between features (for example, normal byte count and normal duration in an abnormal ratio). This is mitigated by explicit ratio features (Section 9) and by the Rank-2 Autoencoder in the ensemble.
 
-### Rank 2 (Alternative): Shallow Dense Autoencoder (reconstruction-error detector)
-* **Model Category**: Neural reconstruction-based anomaly detector (undercomplete autoencoder; a VAE variant is optional).
-* **Specific Implementation**: PyTorch MLP autoencoder (for example, 64→32→12→32→64 over scaled/encoded features), trained on filtered "clean-baseline" traffic, exported to ONNX (INT8 quantized), and served on Triton. The anomaly score is reconstruction error normalized per segment. Per-feature reconstruction error gives the top-3 attribution directly.
-* **Why Alternative**:
-  * **When to switch / add**: When analyst review or red-team testing shows the Isolation Forest missing *correlated* anomalies, where each feature is individually normal but the combination is not. Examples are low-and-slow exfiltration that mimics normal byte rates with unusual timing/entropy coupling, or protocol tunneling. Autoencoders learn non-linear feature correlations that axis-parallel isolation trees approximate poorly. The recommended end state is a **rank-normalized ensemble (IF + AE)**.
-  * **Key trade-off vs Rank 1**: Training is heavier and more sensitive to hyperparameters (architecture, bottleneck size, threshold). It needs a cleaner training baseline because autoencoders can learn to reconstruct contamination. Inference is still fast (~0.5–2 ms per micro-batch on CPU with ONNX INT8), but monitoring and retraining add operational complexity.
+### Rank 2 (Alternative / Ensemble Member): Shallow Dense Autoencoder
+* **Model Category**: Neural reconstruction-based anomaly detector.
+* **Specific Implementation**: PyTorch MLP autoencoder (for example 42→32→16→8→16→32→42, ReLU/GELU, dropout 0.1) trained on contamination-trimmed baseline traffic, exported to ONNX, with optional INT8 quantization or TensorRT on edge GPU. The anomaly score is the reconstruction error, normalised with an ECDF against a rolling reference window.
+* **When to choose it**:
+  * When iForest misses correlated, multi-feature deviations in red-team testing, such as low-and-slow exfiltration that is normal on every single axis.
+  * As the **second ensemble member** from Phase 2 onward. The final score is the rank-normalised maximum (or weighted mean) of iForest and AE scores.
+* **Key trade-offs vs Rank 1**: Attribution is native and cheap (the per-feature reconstruction error *is* the explanation), but it measures reconstruction failure, not causal contribution. Training needs GPU, scaling and more tuning. The model is more sensitive to training contamination (it can learn to reconstruct attacks) and to drift. Latency is still under 1 ms per batched flow.
 
-### Rank 3 (Baseline): Robust Statistical Baseline (MAD z-scores + per-entity EWMA thresholds)
-* **Model Category**: Statistical / rule-based univariate outlier detection.
-* **Specific Implementation**: Per-feature robust z-scores (median / MAD) computed against per-entity (host, subnet, service) rolling baselines with exponentially weighted moving averages in Flink. Alert when k features exceed |z| > 4–6.
-* **Purpose**: Sets the performance floor and the false-positive benchmark that the ML models must beat, validates the streaming pipeline end to end, and acts as the **fail-safe fallback** if the model-serving tier degrades (to meet the 99.99% availability KPI). The output is fully transparent, and analysts trust it as a sanity check.
+### Rank 3 (Baseline): Robust Statistical Profiling
+* **Model Category**: Statistical baseline (per-feature robust z-scores plus per-entity EWMA thresholds).
+* **Specific Implementation**: Median/MAD robust z-score per feature per segment; EWMA mean and variance per entity (source host, service) kept in Flink keyed state. The score combines the per-feature tail probabilities; HBOS (Histogram-Based Outlier Score) is an optional variant.
+* **Purpose**:
+  * Sets the **performance floor**: Rank 1 must beat it on Precision@K and incident-level FPR to justify ML.
+  * Acts as the **always-on fallback**. Flink runs it natively with no model server dependency, so if Triton or an edge node degrades, detection continues and the 99.99% availability target is protected.
+  * Validates the pipeline end to end (Kafka → Flink → Feast → alerting) before any model is deployed.
 
-*Also evaluated and not ranked*: **Local Outlier Factor**: its kNN-based inference cost and memory footprint are prohibitive at 500K events/s. **One-Class SVM**: O(n²) training, poor scaling to millions of samples, sensitive to kernel/ν tuning. **Deep SVDD**: hypersphere collapse risk, weak explainability, no clear accuracy gain over an AE on 42 tabular features. **HDBSCAN**: useful offline for clustering alerts into campaigns, not for real-time per-flow scoring.
+### Candidates evaluated and not shortlisted
+
+| Algorithm | Reason not selected |
+| :--- | :--- |
+| Local Outlier Factor | k-NN density needs neighbour search against a reference set at inference. That cannot reach 500K events/s under 10 ms without heavy approximation, and it has weak streaming support. |
+| One-Class SVM | Training cost grows roughly O(n²) with samples. RBF kernel inference cost grows with support vectors. It is sensitive to `nu`/`gamma`, and attribution is poor. |
+| Deep SVDD | Prone to hypersphere collapse, more tuning, weaker attribution than AE, and no accuracy advantage on tabular flow features. |
+| Extended Isolation Forest | Removes iForest's axis-parallel bias, but has no mainstream ONNX export path and no TreeSHAP support. It can serve as an offline benchmark only. |
+| Streaming forests (Half-Space Trees, RRCF) | Attractive for online adaptation, but less mature tooling (River/Python only, no ONNX path). Keep as a research option if daily retraining proves too slow for drift. |
+| Supervised GBDT (XGBoost/LightGBM) | Not viable as a detector because there are no labels. Adopted in Phase 11 as an *alert re-ranker* trained on analyst feedback. |
 
 ---
 
 ## 8. Algorithm Comparison Table
 
-| Evaluation Dimension | Rank 3 Baseline (Robust MAD z-score + EWMA) | Rank 1 Recommended (Isolation Forest) | Rank 2 Alternative (Dense Autoencoder) |
+| Evaluation Dimension | Rank 3 Baseline (Robust Statistical Profiling) | Rank 1 Recommended (Isolation Forest) | Rank 2 Alternative (Dense Autoencoder) |
 | :--- | :--- | :--- | :--- |
-| **Business Fit** | Medium (transparent, but univariate and noisy) | High (zero-day, label-free, explainable) | High (catches correlated / stealthy anomalies) |
-| **Data Suitability** | Medium (ignores feature interactions) | High (mixed-scale tabular, low contamination) | High (non-linear correlations; needs a cleaner baseline) |
-| **Expected Accuracy** | Precision@K ~40–60%; FPR 1–3% | Precision@K ~80–90%*; FPR ≤ 0.5% | Precision@K ~82–92%*; FPR ≤ 0.5% (higher as ensemble with IF) |
-| **Interpretability** | Native (per-feature z-scores) | High (TreeSHAP / DIFFI top-3 features) | Medium-High (per-feature reconstruction error) |
-| **Scalability** | High (O(1) streaming state per entity) | High (subsampled training, embarrassingly parallel inference) | Medium-High (GPU helpful for training; CPU inference fine) |
-| **Training Time** | Fast (streaming, no training job) | Fast (seconds–minutes on subsamples) | Moderate (tens of minutes–hours per segment) |
-| **Inference Latency** | < 0.1 ms | < 1 ms per flow (P99 ~2–3 ms with micro-batch) | ~1–2 ms per flow (ONNX INT8, micro-batch) |
-| **Computational Cost** | $ | $ | $$ |
-| **Hyperparameter Complexity** | Low (k, z-threshold, EWMA decay) | Low (n_estimators, max_samples, contamination) | High (architecture, bottleneck, learning rate, threshold) |
-| **Production Readiness** | High | High (sklearn → ONNX → Triton, mature) | Medium-High (requires stricter drift/retraining governance) |
+| **Business Fit** | Medium: proven floor and fallback, but multivariate attacks pass undetected | **High**: label-free zero-day detection with native attribution | High: catches correlated deviations; best used in the ensemble |
+| **Data Suitability** | Medium: assumes roughly unimodal per-feature distributions | **High**: built for unlabelled, low-contamination, heavy-tailed tabular data | High: needs careful scaling and contamination trimming |
+| **Expected Accuracy** | Precision@K ≈ 30–50%; high incident-level FPR | **Precision@K ≈ 75–90%** at a correctly sized K (after enrichment and segmentation) | Precision@K ≈ 75–90%; ensemble with iForest expected +3–8 pts |
+| **Interpretability** | Native (per-feature z-scores) | **High** (TreeSHAP / DIFFI top-3) | Medium-High (per-feature reconstruction error) |
+| **Scalability** | High (runs inside Flink) | **High** (stateless, embarrassingly parallel) | High (batched ONNX/TensorRT) |
+| **Training Time** | Fast (streaming statistics) | **Fast** (minutes on subsamples per segment) | Moderate (1–3 h on GPU per segment) |
+| **Inference Latency** | < 0.1 ms | **< 1 ms per flow (batched); P99 end to end ≈ 1–3 ms** | < 1 ms per flow (batched; GPU or INT8 CPU) |
+| **Computational Cost** | $ | **$** (CPU only) | $$ (GPU training; optional GPU inference) |
+| **Hyperparameter Complexity** | Low (window length, z threshold) | **Low** (n_estimators, max_samples, max_features) | Medium-High (architecture, bottleneck size, learning rate, epochs) |
+| **Production Readiness** | High | **High** (sklearn → skl2onnx → Triton ORT) | High (PyTorch → ONNX → Triton) |
 
-\* Measured as Precision@K with K sized to the expected anomaly count on labeled audit and red-team sets (see Section 10 on metric definitions).
+*Accuracy figures are planning estimates based on typical results on NetFlow benchmarks and must be confirmed on the client's audit sets in Phase 8.*
 
 ---
 
 ## 9. Feature Engineering Recommendations
 
-1. **Missing Value Handling**: Treat protocol-dependent fields as structurally missing. Impute with a sentinel value plus a binary `is_tcp`/`field_present` indicator instead of the median, so that UDP/ICMP flows are not marked anomalous for missing TCP fields. Segment models by protocol family where distributions differ sharply. Route truly corrupt records (schema violations) to a dead-letter queue, not to the model.
-2. **Encoding**: Ports: bucket into well-known / registered / ephemeral ranges, plus frequency encoding of the specific port within the entity's history (rarity = signal). Protocol: one-hot (low cardinality). IPs/ASNs: do **not** encode raw. Replace them with derived features such as internal/external flag, geo/ASN reputation score, and first-seen-recency for the destination.
-3. **Scaling & Normalization**: Isolation Forest is scale-invariant per feature, but apply `log1p` to heavy-tailed counters (bytes, packets, duration) for stable SHAP attributions. For the autoencoder, use a `QuantileTransformer` or RobustScaler fitted per segment to blunt heavy tails.
-4. **Feature Selection**: Remove near-constant and highly redundant (|ρ| > 0.95) attributes. Use mutual information against weak labels (signature hits, red-team flows) and SHAP-based pruning on the Phase 2 re-ranker. Keep about 25–40 final features to stay inside the latency budget.
-5. **Feature Creation (highest-leverage step)**: Compute **windowed per-entity behavioural features** in Flink (10 s / 60 s / 5 min tumbling and sliding windows keyed by source host, destination host, and service). Examples: unique destination ports/IPs contacted (scan detection), outbound/inbound byte ratio, fan-out count, failed-connection (RST/SYN-without-ACK) ratio, deviation from the host's own 7-day hour-of-week baseline, new-destination rate, periodicity/beaconing score (inter-arrival time coefficient of variation), and DNS query entropy where available. Per-flow scoring alone misses multi-flow attacks such as scans, beaconing, and slow exfiltration, so these aggregates are essential.
-6. **Outlier Handling**: Do **not** clip outliers in scoring inputs, because outliers are the signal. For *training* sets, remove known-benign heavy hitters (backup servers, CDN, patch distribution) via an allow-list or model them in their own segment, and drop flows that matched signature alerts to reduce baseline contamination.
-7. **Class Balancing**: Not applicable to the unsupervised detector. Calibrate the `contamination` prior / threshold to the alert budget instead. For the Phase 2 LightGBM re-ranker, use `scale_pos_weight` and choose the threshold by PR curve.
-8. **Data Augmentation**: Inject synthetic attacks (scans, beaconing, exfiltration bursts, SYN floods) generated with red-team tools and public datasets (for example, CIC-IDS2017/2018, UNSW-NB15) into held-out evaluation windows to measure recall on attack types. These are used **only for evaluation and threshold calibration**, never for training the unsupervised baseline.
-9. **Domain-Specific Processing**: Use time-of-day and day-of-week encodings (cyclical sin/cos) or time-segmented baselines for diurnal and weekly seasonality. Track per-entity baselines in Feast (online Redis store) with sub-ms lookups. Keep flow-metadata-only inputs to respect non-intrusive inspection: payload entropy must be computed at the sensor as a scalar, without retaining payload content.
+1. **Missing Value Handling**: Treat structural missingness as information, not noise. Use a sentinel value plus a binary indicator for protocol-specific fields (for example, TCP window on UDP flows). Never use median imputation, because it would make UDP flows look like average TCP flows. iForest handles sentinels natively; the AE gets indicator features.
+2. **Encoding**:
+   * Protocol and TCP-flag combinations: one-hot (low cardinality).
+   * Destination port: bucket into well-known (0–1023), registered and ephemeral ranges, plus a **frequency encoding** of how common the port is in the segment baseline. Rare ports are a strong signal.
+   * IP addresses: **never used as raw model inputs**, because the model would memorise them. Use them only as entity keys for aggregations and Feast lookups.
+3. **Scaling & Normalization**: `log1p` on all byte, packet and duration counts (heavy tails). For the AE, add a `QuantileTransformer` or `RobustScaler` fitted on the baseline window. Embed the scaler in the ONNX graph so training and serving are identical. iForest needs no scaling.
+4. **Feature Selection**: Variance threshold, then correlation pruning (|ρ| > 0.95), then attribution stability (drop features with consistently near-zero SHAP over audit sets). Target about 35–50 features after enrichment. Keep every feature an analyst would need to read in an explanation.
+5. **Feature Creation** (the highest-value step; computed in Flink keyed state with sliding windows of 10 s, 60 s and 5 min):
+   * **Scanning / reconnaissance**: distinct destination ports and hosts per source in the window (fan-out), SYN-without-ACK ratio, RST rate.
+   * **Exfiltration**: outbound/inbound byte ratio, outbound bytes against the host's 7-day baseline (EWMA deviation), and payload entropy combined with an unusual destination ASN or geography.
+   * **C2 beaconing**: coefficient of variation of inter-arrival times per (source, destination) pair (low CV means periodic), and connection regularity scores.
+   * **DNS tunnelling** (if DNS flows exist): query length and entropy, NXDOMAIN rate.
+   * **Context**: cyclic time-of-day and day-of-week (sin/cos), host role or segment, and first-seen indicators (new destination for this host, new port for this service).
+   * Slow-moving per-entity baselines (7-day profiles) are computed in batch and served from **Feast (Redis online store)**. Fast windows stay in **Flink state**, which avoids a network hop on the hot path.
+6. **Outlier Handling**: Do **not** clip outliers at inference, because they are the signal. For AE training only, winsorize at the 99.99th percentile for stability. Allow-list known benign heavy hitters (backup jobs, patch servers, vulnerability scanners) using CMDB-driven entity tags.
+7. **Class Balancing / Contamination Control**: Not applicable in the supervised sense. Use **contamination trimming**: remove flows that signatures, threat intelligence or the previous model's top 0.1% flagged from training windows. Calibrate thresholds on score quantiles; do not rely on the sklearn `contamination` parameter.
+8. **Data Augmentation (evaluation only)**: Inject synthetic attacks (port scans, slow exfiltration, beaconing, SYN floods, DNS tunnelling) from a cyber range or red-team traffic generators into replayed baseline traffic. Use public NetFlow-format benchmarks (for example NF-UNSW-NB15-v2 and NF-CSE-CIC-IDS2018-v2, which use a NetFlow schema close to the 42 attributes) for offline sanity checks. **Never train on injected attacks.**
+9. **Domain-Specific Processing**: Correct for NetFlow sampling rate (rescale counts by 1:N), deduplicate flows seen at multiple exporters, and normalise exporter clock skew (NTP checks; reject flows with timestamps outside tolerance).
 
 ---
 
 ## 10. Evaluation Metrics
 
-* **Primary Optimization Metric**: **Precision@K** on labeled audit sets and red-team / synthetic-injection windows, together with **FPR** at the operating threshold.
-  * *Metric definition caveat*: With a 0.05–0.1% true anomaly rate, the "top 1% of scores" contains 10–20× more flows than there are real anomalies. Precision over the top 1% of *all* traffic is therefore capped at ~5–10%, so the ≥ 88% target is only achievable if **K is sized to the expected anomaly count** (for example, top 0.05–0.1%) or measured on **curated audit sets** with a higher anomaly prevalence. This definition must be agreed with stakeholders in Phase 1.
-  * *Operational caveat*: An FPR of 0.5% on 500K flows/s is ~2,500 false-positive *flows per second*. The SOC-facing metric must therefore be measured at the **incident level**, after deduplication and correlation of flow alerts into entity-level incidents over time windows. Otherwise the noise-reduction KPI cannot be met.
+* **Primary Optimization Metric**: **Precision@K** on historical audit sets plus red-team injection sets, with **K sized to the analyst triage capacity** (alerts per hour). It should not be set as a fixed share of all flows; see the target conflicts below.
 * **Secondary Metrics**:
-  * PR-AUC and ROC-AUC on audit/red-team sets (threshold-independent model comparison).
-  * Recall per attack family (scan, brute-force, C2 beaconing, exfiltration, DoS) on injected attacks, to check zero-day generalization by holding whole families out.
-  * Time-to-detect (attack onset → alert) in red-team exercises, against the < 30 s MTTD target.
-  * Incident-level SOC metrics: alerts per analyst-hour, analyst-confirmed true-positive rate, noise reduction against the legacy IDS baseline.
-  * Systems metrics: P50/P99 scoring latency, throughput (events/s), consumer lag, and service availability.
-  * Attribution quality: analyst agreement rating that the top-3 features explain the alert.
-* **Cross-Validation Strategy**: **Strict temporal splits** (train on days *t−N…t−1*, evaluate on day *t*) with rolling-origin backtesting across several weeks to capture drift. Attack-family hold-out (leave-one-attack-family-out) to simulate zero-day conditions. No random shuffling across time.
-* **Hyperparameter Tuning Framework**: **Optuna**, maximizing Precision@K / PR-AUC on the labeled validation windows under a hard latency constraint (trial rejected if ONNX P99 > 3 ms per micro-batch on the target edge CPU). Search space: `n_estimators`, `max_samples`, `max_features`, segment granularity, and threshold quantile (plus architecture and bottleneck size for the AE).
+  * **Incident-level FPR** (after grouping flows into entity incidents) and per-flow FPR.
+  * **Recall on injected attacks** by attack family (scan, exfiltration, beacon, tunnelling).
+  * ROC-AUC / PR-AUC on labelled audit subsets.
+  * **Detection latency** (attack onset to alert), MTTD.
+  * **Attribution fidelity**: analyst agreement that the top-3 features explain the alert (target ≥ 80% on a sampled review).
+  * Operational: P50/P99 scoring latency, throughput per node, Kafka consumer lag, score distribution PSI.
+* **⚠ KPI Target Conflicts (must be resolved with the SOC and CISO before acceptance gates are set)**:
+  1. **Precision@Top-1% ≥ 88% is impossible at the stated contamination.** With only 0.05%–0.1% of flows malicious, the top 1% of flows can contain at most 0.1% / 1% = **10% malicious flows**, even with a perfect model. *Recommended restatement*: Precision@K where K ≤ the expected contamination (for example, the top 0.05% of scores), or Precision@K on audit sets with a known attack fraction, or Precision at the **incident** level.
+  2. **Per-flow FPR ≤ 0.5% means about 2,500 false alerts per second** at 500K events/s, which contradicts the 65% noise-reduction goal. *Recommended restatement*: per-flow alert rate ≤ 0.01% (about 50 flows/s), grouped by entity and time window into **≤ N incidents per analyst-hour**, with FPR ≤ 0.5% measured at the **incident** level.
+* **Cross-Validation Strategy**: **Strict temporal splits.** Train on days D−14 to D−1 and evaluate on day D, rolling forward over several weeks so that weekday, weekend and month-end patterns are all covered. Evaluate each segment separately. Do not use random K-fold, because temporal leakage would inflate results.
+* **Hyperparameter Tuning Framework**: **Optuna**, maximising Precision@K on the audit plus injection validation sets, with latency as a constraint (reject trials whose P99 is above 2 ms per batched flow on reference edge hardware).
 
 ---
 
 ## 11. Production Architecture & MLOps
 
-* **Inference Mode**: Streaming. Perimeter router exporters → **Kafka** (partitioned by source host) → **Flink** (parsing, windowed feature aggregation, Feast online lookups) → **Triton Inference Server** (ONNX Runtime CPU backend, dynamic batching with ≤ 2 ms queue delay) → anomaly score and alert flag → Kafka `alerts` topic → SIEM/SOAR. Attribution (TreeSHAP/DIFFI) runs in an **asynchronous enrichment stage** only for flows above threshold (~250–500/s), so it never blocks the < 10 ms hot path.
-* **Training Mode**: Offline rolling retrains. Isolation Forest retrains **daily** on a sliding 7–14 day window of filtered baseline traffic (minutes of compute). The autoencoder retrains weekly. Per-entity EWMA baselines update **incrementally** in Flink state.
-* **Feature Store**: **Feast** with an online **Redis** store for per-entity baselines and windowed aggregates, and an offline store (Parquet/Delta on object storage) for training and point-in-time-correct backtesting.
-* **Model Registry**: **MLflow Model Registry**, with ONNX artifacts, the training-window manifest, threshold calibration, and feature schema versioned together for ISO 27001 / SOC 2 auditability.
-* **Experiment Tracking**: **MLflow** (tracks Optuna trials, Precision@K, FPR, latency benchmarks per run).
-* **Model Serving**: **Triton Inference Server** with the ONNX Runtime C++ backend on edge CPU nodes, with optional GPU for the AE ensemble at high-throughput sites. The robust-statistics baseline runs inside Flink as a fallback scorer.
-* **CI/CD Pipeline**: **GitHub Actions / GitLab CI**: unit and schema tests, ONNX export parity tests (sklearn vs ONNX score equality within tolerance), latency/throughput load tests at 500K events/s, red-team replay regression suite, then promotion through the MLflow stages.
-* **Monitoring & Drift Detection**: **Prometheus + Grafana** for latency, throughput, consumer lag, and alert rate. **PSI** and KS-tests per feature and on the anomaly-score distribution, plus **ADWIN / Page-Hinkley** on streaming alert rates to catch abrupt shifts. **Evidently AI** for scheduled drift reports. An alert-budget monitor pages MLOps if the alert rate deviates > 3× from the expected contamination.
-* **Deployment Strategy**: **Shadow mode** first (4–6 weeks scoring in parallel with legacy IDS, no SOC exposure), then **canary** by perimeter site/zone (5% → 25% → 100%), with automatic rollback on alert-rate or latency anomalies. Automated isolation actions are enabled only after analyst-validated precision is proven, starting with reversible actions (for example, rate-limiting, quarantine VLAN with auto-expiry).
-* **Retraining Strategy**: Scheduled daily (IF) and weekly (AE) retrains, plus **drift-triggered** retraining when feature PSI > 0.2 or the score distribution shifts significantly. Change-management hooks let NOC flag planned topology changes so retraining can be timed accordingly. Phase 2: the LightGBM re-ranker retrains weekly on accumulated SOC dispositions.
+```
+Routers/Exporters ──NetFlow/IPFIX──► Kafka (raw-flows, partitioned by src segment)
+        │
+        ▼
+Apache Flink (edge cluster)
+  ├─ parse, dedupe, sampling-rate correction
+  ├─ keyed windows (10s/60s/5m) → behavioural features
+  ├─ Feast online lookup (Redis) → 7-day entity baselines
+  ├─ Rank-3 statistical score (in-process, always on)
+  └─ async gRPC (dynamic batching) ──► Triton Inference Server
+                                         ├─ iForest (ONNX Runtime CPU)  ← per-segment
+                                         └─ Autoencoder (ONNX / TensorRT)
+        │
+        ▼
+Score fusion + ECDF calibration → anomaly_score [0,1], alert_flag
+        │  (only alert_flag = 1, ~0.01–0.1%)
+        ▼
+Kafka (alerts) → Attribution worker (TreeSHAP / AE per-feature error, top-3)
+        → incident correlation (entity + time window) → SIEM/SOAR
+        → policy-gated isolation playbooks → SOC console (feedback labels)
+```
+
+* **Inference Mode**: Streaming. Flink calls Triton with **dynamic batching** (`max_queue_delay` 1–2 ms, preferred batch 256–1,024) to reach 500K events/s while P99 stays well under 10 ms. Size the edge cluster as N+1 per site for 99.99% availability.
+* **Training Mode**: Offline **daily** retraining per segment on a rolling 14-day contamination-trimmed window (Spark or Databricks over the flow lake). Score calibration (ECDF) refreshes **hourly**.
+* **Feature Store**: **Feast**. The offline store (lake/parquet) serves training; the online store (**Redis**) serves 7-day entity baselines. Fast window features stay in Flink state and are written to the offline store for training/serving parity.
+* **Model Registry**: **MLflow Model Registry**. Each version stores the ONNX artifact, the scaler, the per-segment calibration ECDF, the training window hash and the evaluation report (this audit trail supports ISO 27001 and SOC 2 change management).
+* **Experiment Tracking**: **MLflow** (or W&B).
+* **Model Serving**: **Triton Inference Server** with the ONNX Runtime backend (CPU for iForest; GPU or TensorRT optional for the AE). The model repository is synced from the registry with immutable versions.
+* **CI/CD Pipeline**: GitHub Actions / GitLab CI. Steps: unit tests, ONNX parity test (sklearn and ONNX scores identical within 1e‑6), latency benchmark gate, then audit-set and injection-set evaluation gate, then a signed artifact.
+* **Monitoring & Drift Detection**: **Prometheus + Grafana**. Track PSI per input feature and on the anomaly score distribution, alert rate per segment, P99 latency, Kafka lag, and the fallback-mode flag. Use **ADWIN / Page-Hinkley** on alert rate for fast detection of sudden shifts. Add Evidently AI reports for the weekly drift review.
+* **Deployment Strategy**: **Shadow first** (new model scores in parallel with no alerts for 7 days), then **canary** by segment or site, then full rollout. Roll back automatically if alert rate or latency leaves its bounds.
+* **Retraining Strategy**: Scheduled daily, plus drift-triggered retraining when feature PSI > 0.2 or alert rate moves more than 3σ. **Anti-poisoning guard**: keep a **frozen long-horizon reference model** (monthly), alert when the daily and frozen models disagree a lot on the same entities, and cap how far the training distribution can shift between consecutive versions.
+* **Semi-Supervised Evolution (Phase 11)**: Analyst dispositions (true positive, benign-expected, false positive) feed a **LightGBM re-ranker**. Its inputs are the anomaly scores, top attributions and context. It **re-orders** alerts and never suppresses a high unsupervised score alone, so zero-day coverage is preserved.
 
 ---
 
@@ -193,15 +248,17 @@ Expected outcome: MTTD falls from 48 hours to **< 30 seconds**, and incident-lev
 
 | Risk | Likelihood | Impact | Mitigation Strategy |
 | :--- | :--- | :--- | :--- |
-| **Baseline contamination** (ongoing undetected attacks learned as "normal") | Medium | High | Filter signature-matched flows and known incidents from training windows; use robust subsampling; keep a long-horizon "golden" baseline model to compare against the rolling model; run periodic threat hunts. |
-| **Concept drift** (new services, cloud migrations, topology changes cause false-positive storms) | High | High | Daily rolling retrains; PSI/ADWIN drift detection; NOC change-calendar integration; per-segment models; alert-budget guardrails that auto-throttle and escalate. |
-| **Alert volume exceeds SOC capacity** (0.5% FPR at 500K/s ≈ 2,500 false flows/s) | High | High | Incident-level correlation (group by entity and time window), severity tiering, SOAR deduplication, threshold set from analyst capacity, Phase 2 supervised re-ranker trained on dispositions. |
-| **Precision@K target unattainable as literally defined** | High | Medium | Redefine K relative to the expected anomaly count, or measure on curated audit sets; agree the metric with stakeholders in Phase 1. |
-| **Adversarial evasion** (attackers mimic normal traffic or poison the baseline slowly) | Medium | High | Ensemble IF + AE + signatures (diverse detectors); per-entity long-horizon baselines; monitor gradual baseline shifts; red-team adversarial testing each quarter. |
-| **Latency SLA breaches** under traffic bursts / DDoS | Medium | High | Micro-batching with bounded queue delay; Kafka backpressure plus horizontal Triton autoscaling; attribution kept off the hot path; fallback to the in-Flink statistical scorer. |
-| **Poor or unhelpful explanations** reduce analyst trust | Medium | Medium | Map features to analyst-readable descriptions; show deviation against the entity's own baseline; collect analyst feedback on explanation quality. |
-| **Compliance / privacy** (ISO 27001, SOC 2, non-intrusive inspection) | Low | High | Flow metadata only; payload entropy computed at the sensor without content retention; IP pseudonymization in training stores; access-controlled, versioned model artifacts and audit trails in MLflow. |
-| **Unsafe automated isolation** (blocking critical business traffic) | Medium | High | Human-in-the-loop for high-impact actions; allow-list of critical assets; reversible, auto-expiring containment only; staged enablement after the shadow period. |
+| **KPI targets unachievable as written** (Precision@1%, per-flow FPR) | High | High | Restate the KPIs before Phase 5 (Section 10): K sized to analyst capacity, incident-level FPR. Get the restatement signed off by the CISO and SOC lead. |
+| **Benign anomalies flood the SOC** (backups, patching, new apps) | High | High | Per-segment models, CMDB-driven allow-lists, incident grouping, change-calendar suppression windows, and the analyst-feedback re-ranker. |
+| **Concept drift** (new services, seasonality, M&A network changes) | High | Medium | Daily rolling retraining, hourly ECDF recalibration, PSI and ADWIN monitoring, drift-triggered retraining. |
+| **Baseline poisoning / "boiling frog"** (attacker slowly shifts normal) | Medium | High | Contamination trimming, a frozen long-horizon reference model, limits on distribution shift per retrain, signature and threat-intelligence cross-checks. |
+| **Adversarial evasion** (attacker mimics normal flow statistics) | Medium | High | Ensemble (iForest + AE + statistical), behavioural window features that are hard to fake over time, signatures kept in place, and graph-based lateral-movement detection in a later phase. |
+| **No ground truth for evaluation** | High | Medium | Curated audit sets, red-team and cyber-range injection, public NetFlow benchmarks for sanity, analyst review sampling. |
+| **Latency or throughput SLA breach at peak** | Medium | High | Triton dynamic batching, CPU-only iForest, N+1 edge sizing with 2× peak headroom, back-pressure in Flink, automatic fallback to the in-Flink statistical score. |
+| **Explainability gap** (SHAP cost or unclear attributions) | Medium | Medium | SHAP only on alerted flows, asynchronously. Templated, analyst-readable explanations. Attribution fidelity reviewed monthly. |
+| **Unsafe automated isolation** (blocking a critical business system) | Medium | High | Reversible actions with auto-expiry first; SOAR policy gates on asset criticality; human approval for Tier-0 assets; full audit log. |
+| **Compliance / privacy** (ISO 27001, SOC 2, non-intrusive inspection) | Low | High | Metadata only, no payload kept; RBAC on IP-level data; retention policies; registry-backed change control and model cards. |
+| **Exporter / data-quality issues** (sampling, clock skew, duplicates) | Medium | Medium | Sampling-rate correction, deduplication, data contracts and schema validation at Kafka ingest, exporter health dashboards. |
 
 ---
 
@@ -209,34 +266,40 @@ Expected outcome: MTTD falls from 48 hours to **< 30 seconds**, and incident-lev
 
 | Phase | Activities | Duration |
 | :--- | :--- | :--- |
-| **1. Business Understanding** | Align SOC, CISO, NOC on KPIs; fix Precision@K and FPR definitions (incident-level vs flow-level); define alert budget and automated-response policy. | 2 weeks |
-| **2. Data Collection** | Kafka topics and schemas for NetFlow/IPFIX; data contracts with network teams; retain 30–90 days in the offline store; assemble audit sets, signature-hit history, red-team captures. | 3 weeks |
-| **3. Data Preparation** | Schema validation, deduplication, protocol-aware missing-value handling, benign heavy-hitter allow-lists, baseline contamination filtering. | 2 weeks |
-| **4. Feature Engineering** | Flink windowed per-entity aggregates; Feast online/offline store integration; cyclical time features; point-in-time-correct training datasets. | 4 weeks |
-| **5. Model Selection** | Deploy the robust-statistics baseline; benchmark IF vs EIF vs AE (plus LOF/OCSVM on samples for completeness) on temporal backtests and red-team injections. | 2 weeks |
-| **6. Training** | Per-segment Isolation Forest training pipeline; AE training on clean baselines; ONNX export and parity tests. | 2 weeks |
-| **7. Hyperparameter Tuning** | Optuna search under latency constraints; threshold calibration to the alert budget. | 2 weeks |
-| **8. Evaluation** | Precision@K, FPR, per-attack-family recall, MTTD in red-team exercises; analyst review of top-3 attributions; compliance review. | 2 weeks |
-| **9. Deployment** | Triton on edge nodes; CI/CD with latency and throughput load tests; shadow mode alongside legacy IDS (4–6 weeks), then canary rollout by site. | 6–8 weeks |
-| **10. Monitoring** | Grafana dashboards (latency, throughput, PSI, score distribution, alert rate); ADWIN/Page-Hinkley alerting; runbooks and fallback drills. | 2 weeks (parallel with 9) |
-| **11. Continuous Improvement** | SOC feedback capture → LightGBM semi-supervised re-ranker; IF + AE ensemble; graph-based lateral-movement detection; staged enablement of automated isolation. | Ongoing |
+| **1. Business Understanding** | SOC and CISO workshops; **restate the conflicting KPIs**; define alert capacity, incident schema, isolation playbooks and approval gates; network segmentation map | 2 weeks |
+| **2. Data Collection** | Exporter inventory; Kafka topics and data contracts; lake retention (≥ 30 days); curate the historical audit set of confirmed incidents | 3 weeks |
+| **3. Data Preparation** | Sampling correction, deduplication, clock-skew handling, schema validation; per-segment baseline profiling; contamination-trimming rules | 2 weeks |
+| **4. Feature Engineering** | Flink window features; Feast offline and online stores with 7-day baselines; training/serving parity tests; CMDB and allow-list integration | 4 weeks |
+| **5. Model Selection** | Deploy the Rank-3 statistical baseline; benchmark iForest, AE, EIF and LOF offline; **latency benchmark on target edge hardware**; red-team injection set | 3 weeks |
+| **6. Training** | Per-segment iForest and AE training on rolling windows; ONNX export with parity tests; ECDF calibration | 2 weeks |
+| **7. Hyperparameter Tuning** | Optuna search for Precision@K under a latency constraint; ensemble weighting | 2 weeks |
+| **8. Evaluation** | Temporal backtests; audit and injection precision/recall by attack family; attribution-fidelity review with analysts; compliance review | 3 weeks |
+| **9. Deployment** | Triton on edge clusters; 7-day shadow, then canary by segment; SIEM/SOAR integration; isolation playbooks with policy gates | 3 weeks |
+| **10. Monitoring** | Grafana dashboards (PSI, alert rate, latency, lag, fallback); ADWIN/Page-Hinkley alerts; runbooks; anti-poisoning checks | 2 weeks (overlaps Phase 9) |
+| **11. Continuous Improvement** | Analyst-feedback loop → LightGBM re-ranker; quarterly red-team cycles; graph-based lateral-movement detection; LLM alert summarisation (off the critical path) | Ongoing |
+
+**Indicative time to first production (shadow-validated) release: about 24–28 weeks.**
 
 ---
 
 ## 14. Final Recommendation
 
-Deploy a **streaming Isolation Forest anomaly detector** over enriched per-flow and windowed per-entity NetFlow features. Serve it as ONNX on Triton at the edge for sub-3 ms P99 scoring, and attach TreeSHAP/DIFFI top-3 feature attribution asynchronously to every alert. Benchmark it against a robust statistical baseline, which also serves as the availability fallback. Add a **dense autoencoder** to form a rank-normalized ensemble when stealthy correlated anomalies need coverage, and train a **LightGBM re-ranker on SOC dispositions** to drive the ≥ 65% noise reduction. This combination should cut zero-day MTTD from 48 hours to under 30 seconds, while keeping the system explainable, auditable, and affordable at 500K events/s.
+Deploy a **per-segment Isolation Forest** as the primary zero-day detector. It is enriched with Flink behavioural window features and Feast entity baselines, exported to ONNX, and served on Triton CPU edge nodes with dynamic batching, which keeps P99 at about 1–3 ms against the 10 ms SLA. **Asynchronous TreeSHAP on alerted flows only** provides the mandatory top-3 attribution. Add a **dense Autoencoder** as a second ensemble member to catch correlated-feature attacks, and keep a **robust statistical baseline** in Flink as the performance floor and availability fallback. Group flow alerts into entity incidents. Then add a **LightGBM re-ranker trained on analyst feedback**, which is the main route to the 65% noise reduction. The expected result is MTTD under 30 s and a large cut in SOC alert volume, once the conflicting precision and FPR targets have been restated.
 
 ---
 
 ## 15. Confidence Level
 
 * **Confidence**: **Medium-High**
-* **Reasoning**: Isolation Forest is the most mature and best-matched algorithm for label-free tabular anomaly detection under tight latency and explainability constraints. The serving stack (Kafka/Flink/Feast/Triton/ONNX) is already set by the problem statement and is well proven at this scale. Confidence is held below "High" by (1) the lack of labels, which makes offline accuracy estimates depend on audit sets, red-team data, and public benchmarks that may not represent this network; (2) the arithmetic conflict between the Precision@Top-1% target and the 0.05–0.1% contamination rate, which needs the metric redefined; and (3) the high operational risk of concept drift and alert-volume management at this event rate.
+* **Reasoning**:
+  * *High* for algorithm fit. iForest plus AE is the standard, well-tooled answer for unlabelled, low-contamination, low-latency tabular anomaly detection, and it meets the ONNX/Triton, edge CPU and explainability constraints without exotic components.
+  * *High* for latency and throughput feasibility (still to be confirmed by benchmarking on the target edge hardware).
+  * *Medium* for reaching the business KPIs. Real-world precision depends mostly on feature enrichment, segmentation and benign-anomaly handling rather than on the algorithm. Without labels, measured performance is only as good as the audit and red-team sets.
 * **Key Assumptions**:
-  * At least 30–90 days of historical flow logs are retained and accessible for baseline training and backtesting.
-  * Historical audit sets / incident records and red-team exercises can supply enough weak labels for evaluation and threshold calibration.
-  * Payload entropy is computed at the sensor as a scalar statistic, consistent with non-intrusive inspection, and no payload content is stored.
-  * Alerts are consumed at the incident level (correlated and deduplicated) by a SIEM/SOAR, not as raw per-flow alerts.
-  * Edge nodes have enough CPU capacity for micro-batched ONNX inference at their share of the 500K events/s load (GPU optional).
-  * Automated isolation starts with reversible, low-blast-radius actions under a human-approved policy.
+  1. A historical audit set of confirmed incidents exists and is representative enough to measure Precision@K.
+  2. At least 30 days of flow history is kept for baselines and temporal backtesting.
+  3. Edge nodes have at least 16–32 CPU cores per site for the local traffic share (to be validated).
+  4. Payload entropy is computed at the exporter as a single number, with no payload kept (non-intrusive inspection).
+  5. Stakeholders accept restating the Precision@Top-1% and per-flow FPR targets (Section 10). Without that, the acceptance criteria cannot be met by any model.
+  6. A CMDB or asset inventory is available for host roles, criticality and allow-listing.
+  7. A SOAR platform exists, or will exist, to carry out policy-gated isolation actions.

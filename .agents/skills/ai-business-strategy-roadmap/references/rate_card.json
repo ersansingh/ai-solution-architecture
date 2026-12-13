@@ -1,0 +1,58 @@
+{
+  "_notice": "PLANNING-GRADE DEFAULTS in USD. They are NOT quotes. Use only when the user cannot supply real figures, label every use as ASSUMED, and tell the user to verify against the provider's current price list / their HR rate card. LLM token prices are intentionally NOT included: they change often and must come from the provider's current pricing page (or the claude-api skill for Claude models).",
+  "location_groups": {
+    "US":        { "cloud_multiplier": 1.00, "engineer_monthly": 17500, "ops_staff_monthly": 6500 },
+    "CANADA":    { "cloud_multiplier": 1.05, "engineer_monthly": 14000, "ops_staff_monthly": 5200 },
+    "UK":        { "cloud_multiplier": 1.12, "engineer_monthly": 14500, "ops_staff_monthly": 5000 },
+    "EU_WEST":   { "cloud_multiplier": 1.10, "engineer_monthly": 14000, "ops_staff_monthly": 4800 },
+    "EU_CENTRAL":{ "cloud_multiplier": 1.15, "engineer_monthly": 13500, "ops_staff_monthly": 4600 },
+    "INDIA":     { "cloud_multiplier": 1.05, "engineer_monthly": 5500,  "ops_staff_monthly": 1400 },
+    "SINGAPORE": { "cloud_multiplier": 1.15, "engineer_monthly": 11000, "ops_staff_monthly": 4200 },
+    "JAPAN":     { "cloud_multiplier": 1.25, "engineer_monthly": 11500, "ops_staff_monthly": 4300 },
+    "AUSTRALIA": { "cloud_multiplier": 1.20, "engineer_monthly": 14500, "ops_staff_monthly": 5300 },
+    "BRAZIL":    { "cloud_multiplier": 1.50, "engineer_monthly": 7000,  "ops_staff_monthly": 1800 },
+    "UAE":       { "cloud_multiplier": 1.20, "engineer_monthly": 9500,  "ops_staff_monthly": 2800 }
+  },
+  "region_to_group_substrings": {
+    "us-": "US", "northamerica": "US", "eastus": "US", "westus": "US", "centralus": "US",
+    "ca-": "CANADA", "canada": "CANADA",
+    "uk": "UK", "eu-west-2": "UK", "europe-west2": "UK",
+    "eu-west": "EU_WEST", "europe-west": "EU_WEST", "westeurope": "EU_WEST", "northeurope": "EU_WEST",
+    "eu-central": "EU_CENTRAL", "germany": "EU_CENTRAL", "europe-west3": "EU_CENTRAL",
+    "ap-south": "INDIA", "asia-south": "INDIA", "india": "INDIA", "mumbai": "INDIA",
+    "ap-southeast-1": "SINGAPORE", "singapore": "SINGAPORE", "asia-southeast1": "SINGAPORE",
+    "ap-northeast": "JAPAN", "japan": "JAPAN", "asia-northeast": "JAPAN",
+    "ap-southeast-2": "AUSTRALIA", "australia": "AUSTRALIA",
+    "sa-": "BRAZIL", "brazil": "BRAZIL", "southamerica": "BRAZIL",
+    "me-": "UAE", "uae": "UAE", "me-central": "UAE"
+  },
+  "role_multiplier": {
+    "architect": 1.35, "ml_engineer": 1.15, "data_engineer": 1.00, "backend_engineer": 0.95,
+    "devops_engineer": 1.00, "security_engineer": 1.20, "qa_engineer": 0.75,
+    "product_manager": 1.00, "designer": 0.85, "engineer": 1.00
+  },
+  "infra_unit_prices_us_base": {
+    "object_storage_per_gb_month": 0.023,
+    "vector_db_per_gb_month": 0.25,
+    "relational_db_per_gb_month": 0.115,
+    "egress_per_gb": 0.09,
+    "ocr_per_page": 0.0015,
+    "app_compute_monthly_by_tier": { "small": 800, "medium": 3000, "large": 12000 },
+    "gpu_hourly_a10_class": 1.6,
+    "gpu_hourly_a100_class": 4.1
+  },
+  "overhead_pct_of_infra": {
+    "observability": 0.08, "security_and_compliance": 0.05, "cloud_support_plan": 0.10
+  },
+  "availability_infra_multiplier": {
+    "99.5": 1.0, "99.9": 1.5, "99.95": 1.8, "99.99": 2.5
+  },
+  "environment_multiplier": { "prod_only": 1.0, "prod_plus_staging": 1.35, "prod_staging_dev": 1.6 },
+  "compliance_capex_uplift_pct": {
+    "none": 0.00, "gdpr": 0.05, "soc2": 0.06, "pci_dss": 0.10, "hipaa": 0.10, "multiple": 0.15
+  },
+  "default_contingency_pct": 0.15,
+  "default_discount_rate": 0.10,
+  "default_benefit_realisation": { "redeploy_capacity": 0.50, "headcount_or_contractor_reduction": 0.85 },
+  "default_run_team_fte_pct_of_build": 0.25
+}

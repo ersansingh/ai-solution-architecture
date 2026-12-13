@@ -6,6 +6,30 @@
 
 ---
 
+## STEP 0: Requirements Readiness & Parameter Intake
+
+> **Readiness status**: [Decision-grade — all P0 parameters GIVEN / Indicative — not for funding approval (P0 parameter(s) ASSUMED: list)]  
+> **Requirements document updated**: [path of the document or addendum the confirmed parameters were written to]
+
+| ID | Parameter | Value | Basis (GIVEN / DERIVED / ASSUMED) | Source (doc:line / user answer / rate-card row) | Confidence |
+| :--- | :--- | :--- | :---: | :--- | :---: |
+| LOC-01 | Cloud provider | [AWS / Azure / GCP / on-prem / hybrid] | | | |
+| LOC-02 | Cloud region (primary / DR) | [e.g. ap-south-1 / ap-southeast-1] | | | |
+| LOC-03 | LLM provider & model | [e.g. Claude Sonnet via Bedrock] | | | |
+| LOC-04 | Data-residency constraint | [e.g. India only] | | | |
+| LOC-05 | Engineering delivery location / mix | [e.g. 100% Pune] | | | |
+| LOC-06 | Business-staff location & loaded rate | [e.g. Manila, $X/hour] | | | |
+| NFR-01 | Transactions / month (avg, peak, growth) | [200,000; 3x; 20%/yr] | | | |
+| NFR-03 | Documents / month; avg pages; avg MB | [40,000; 6; 0.8 MB] | | | |
+| NFR-04 | Initial corpus | [150 GB] | | | |
+| NFR-05/06 | Tokens in/out per call; calls per transaction | [3,500 / 400; 2] | | | |
+| NFR-07 | Storage & retention | [24 months] | | | |
+| NFR-08/09 | Latency, concurrency, SLA, DR | [p95 < 3 s; 99.9%; RTO 4 h] | | | |
+| BIZ-01/02 | Minutes per transaction; FTEs; loaded cost | | | | |
+| BIZ-03/04/05 | Automation rate; error cost; loss/revenue at stake | | | | |
+
+---
+
 ## STEP 1: Executive Stakeholder Decision Card & Business Alignment
 
 ### Executive Decision Card
@@ -86,6 +110,85 @@ EMV Formula:              (Ps * Net Benefits) - ((1 - Ps) * Downside Risk Capita
 | **Return on Investment (ROI / r-ROI)** | **`XXX%`** | **`XXX%`** | **Baseline vs. Risk-Adjusted ROI** |
 | **Expected Monetary Value (EMV)** | N/A | **`$XXX,XXX`** | Includes risk-weighted downside capital loss consideration |
 | **Payback Period** | `X.X Months` | `X.X Months` | Time to break-even |
+
+### 3A. Capex Build-Up (location-sensitive)
+
+Engineering location: `[location]` · Blend: `[x% onshore]` · Contingency: `[15%]` · Compliance uplift: `[x%]`
+
+| Role | FTE | Months | Monthly Rate ($) | Basis | Cost ($) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| [Architect] | 0.5 | 6 | `X,XXX` | [GIVEN/ASSUMED] | `XX,XXX` |
+| [ML/LLM Engineer] | 2 | 6 | `X,XXX` | | `XX,XXX` |
+| [Backend / Data / DevOps / QA / PM …] | | | | | |
+| Contingency + compliance | | | | | `XX,XXX` |
+| Change management & training | | | | | `XX,XXX` |
+| Initial corpus ingestion (OCR + embeddings) | | | | | `X,XXX` |
+| **Total Capex** | | | | | **`XXX,XXX`** |
+
+### 3B. Opex Build-Up (Year 1 / Year 2 / Year 3)
+
+Cloud: `[provider / region]` · LLM: `[provider / model]` · SLA multiplier: `[x]` · Environments: `[prod+staging]`
+
+| Cost Line | Driver & Unit Price | Year 1 | Year 2 | Year 3 |
+| :--- | :--- | :---: | :---: | :---: |
+| LLM inference | `[txns × calls × $/call]` ; `$X.XXXX per transaction` | | | |
+| OCR + embeddings | `[pages/month × $/page + tokens × $/Mtok]` | | | |
+| Object / relational storage | `[GB × $/GB-month, retention N months]` | | | |
+| Vector DB | `[GB × footprint × $/GB-month or node minimum]` | | | |
+| App compute (SLA/env adjusted) | `[tier × SLA × env multiplier]` | | | |
+| GPU (if self-hosted) | `[hours × $/hour]` | | | |
+| Network egress / DR replication | `[GB × $/GB]` | | | |
+| Observability, security, support overhead | `[% of infra]` | | | |
+| Run team (MLOps / support) | `[FTE × location rate]` | | | |
+| Licences & tools | | | | |
+| **Total Opex** | | **`XXX,XXX`** | **`XXX,XXX`** | **`XXX,XXX`** |
+
+### 3C. Benefits Build-Up
+
+| Benefit Line | Calculation | Year 1 | Year 2 | Year 3 |
+| :--- | :--- | :---: | :---: | :---: |
+| Labor time saved | `txns × adoption × automation % × minutes/60 × loaded $/hr × realisation φ` | | | |
+| Error / rework reduction | `txns × error rate × reduction % × $/error` | | | |
+| Loss avoidance / retention | `[source & owner]` | | | |
+| **Total Benefits** | | **`XXX,XXX`** | **`XXX,XXX`** | **`XXX,XXX`** |
+
+### 3D. Returns by Window, Unit Economics & Scenarios
+
+| Window | TCO | Benefits | Net | ROI | r-ROI | EMV |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| 12 months | | | | | | |
+| 24 months | | | | | | |
+| 36 months | | | | | | |
+
+* **Cumulative-cash payback**: month `X` · **NPV @ [hurdle]%**: `$X` · **IRR**: `X%`
+* **Unit economics**: AI cost per transaction `$X.XX` vs manual cost per transaction `$X.XX` → `XX%` cheaper · **Break-even volume**: `X / month`
+
+| Scenario | P_s | Benefits | Cost | 36M NPV | Payback |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Conservative | | -20% | +15% | | |
+| Base | | | | | |
+| Aggressive | | +20% | | | |
+
+**Sensitivity (±20%, one driver at a time)** — rank drivers by NPV impact; include every ASSUMED parameter:
+
+| Driver | NPV at -20% | NPV at +20% | Swing |
+| :--- | :---: | :---: | :---: |
+| Volume | | | |
+| Benefits | | | |
+| Cost | | | |
+| [ASSUMED parameter] | | | |
+
+### 3E. Location Sensitivity
+
+| Variant | Capex | 36M Opex | 36M NPV |
+| :--- | :---: | :---: | :---: |
+| Engineering: [location A] | | | |
+| Engineering: [location B / blended] | | | |
+| Region: [primary option] | | | |
+| Region: [alternative / residency-compliant option] | | | |
+| LLM: [API model] vs [smaller model / self-hosted] | | | |
+
+> Attach the filled model input (`financial-model-input.json`) so every figure can be regenerated when a parameter changes.
 
 ### Stage-Gate Capital Release Schedule
 

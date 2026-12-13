@@ -86,3 +86,9 @@ Always evaluate financial returns across 3 risk scenarios:
 1. **Conservative Case ($P_s - 15\%$, Benefits $-20\%$)**: Lower adoption, higher latency, additional fine-tuning required.
 2. **Base Case ($P_s$, Baseline Benefits)**: Target feasibility score and expected throughput gains.
 3. **Aggressive Case ($P_s + 10\%$, Benefits $+20\%$)**: Rapid user adoption, higher straight-through processing (% STP).
+
+---
+
+## 6. Extended Metrics & Practical Modeling
+
+For month-by-month Capex/Opex build-ups, location-sensitive rates, NPV, IRR, cumulative-cash payback, unit economics, break-even volume and sanity checks, see [detailed_cost_modeling_guide.md](detailed_cost_modeling_guide.md). Required inputs are listed in [required_parameters_checklist.md](required_parameters_checklist.md). `scripts/financial_model.py` implements these formulas; report the 12-, 24- and 36-month windows rather than only the 12-month view.
