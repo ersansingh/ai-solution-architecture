@@ -1,0 +1,97 @@
+{
+  "project": "GlobalBank Sovereign Multi-Region AI Platform (AML Investigation Agents and Compliance RAG)",
+  "currency": "USD",
+  "horizon_months": 36,
+  "discount_rate": 0.10,
+  "location": {
+    "cloud_provider": "aws (NA, APAC) + azure (EU)",
+    "cloud_region": "us-east-1",
+    "dr_region": "us-west-2",
+    "llm_provider": "Claude via Amazon Bedrock (NA/APAC) + Azure-hosted Claude / Azure OpenAI (EU); self-hosted 7-8B SLM floor in each region",
+    "llm_model": "claude-sonnet-5-5 (agents, RAG) + claude-opus-5-5 (SAR drafting) + claude-haiku-5-5 (guardrail/verifier); blended",
+    "engineering_location": "INDIA",
+    "ops_staff_location": "US",
+    "_note": "cloud_region is a placeholder so the rate card does not mis-group a 3-region footprint. Regional price uplift is applied through the infra.unit_prices overrides below (blended multiplier 1.09 = 40% NA x1.00 + 35% EU x1.15 + 25% APAC x1.15, ASSUMED workload split). Ops staff (analysts) are a global blend; their rate is given directly as loaded_hourly_rate_usd."
+  },
+  "llm": {
+    "input_usd_per_mtok": 2.51,
+    "output_usd_per_mtok": 12.2,
+    "cache_hit_rate": 0.40,
+    "cache_read_price_ratio": 0.10,
+    "regional_premium_pct": 0.10,
+    "retry_overhead_pct": 0.10,
+    "_note": "AML case workload, blended per case: 40 calls = 32 Sonnet 5.5 calls + 8 Opus 5.5 calls... see requirements-financial-parameters.md. Per case 280k input / 21.8k output tokens: Sonnet 5.5 208k in / 17k out at $2 / $10 per MTok; Opus 5.5 72k in / 4.8k out at $4 / $20 per MTok. Blended input $2.51/MTok, output $12.20/MTok. Prices are Anthropic first-party list prices cached 2026-11-03 (claude-api skill); Bedrock/Azure partner prices differ, so a 10% regional/partner premium is ASSUMED. Fable 5.2 is excluded: it requires 30-day retention and cannot meet FR-SOV-04 (zero retention)."
+  },
+  "workload": {
+    "transactions_per_month": 12000,
+    "annual_growth_pct": 0.08,
+    "peak_to_avg": 3.0,
+    "llm_calls_per_transaction": 40,
+    "avg_input_tokens": 7000,
+    "avg_output_tokens": 545,
+    "documents_per_month": 300000,
+    "avg_doc_pages": 5,
+    "avg_doc_mb": 0.8,
+    "initial_corpus_gb": 500,
+    "embedding_tokens_per_page": 600,
+    "embedding_usd_per_mtok": 0.0,
+    "retention_months": 60,
+    "vector_index_overhead": 1.5,
+    "vector_footprint_ratio": 0.02,
+    "egress_gb_per_month": 5000,
+    "_note": "'transaction' = one AML case (12,000/month, user-selected scale). Documents = ~25 KYC/supporting documents per case, OCR'd on ingest. Initial corpus = policy libraries for 3 regions + historical reference material (ASSUMED). Embeddings are self-hosted (BGE-M3 class) so no per-token price; their GPU cost is in the GPU line. Retention 60 months per A-7 (AML records >= 5 years after closure). Egress = masked cross-region replication, SIEM, streaming (ASSUMED)."
+  },
+  "infra": {
+    "app_compute_tier": "large",
+    "availability": "99.95",
+    "environments": "prod_plus_staging",
+    "gpu_hours_per_month": 11680,
+    "gpu_class": "a10",
+    "unit_prices": {
+      "app_compute_monthly": 29430,
+      "gpu_hourly": 1.744,
+      "object_storage_per_gb_month": 0.02507,
+      "vector_db_per_gb_month": 0.2725,
+      "relational_db_per_gb_month": 0.12535,
+      "egress_per_gb": 0.0981,
+      "ocr_per_page": 0.001635
+    },
+    "_note": "app_compute_monthly = 3 regions x $9,000 x 1.09 (ASSUMED regional platform footprint: gateway, agent orchestration, search/vector, Redis cache, graph, observability). Availability 99.95 (x1.8) is applied instead of 99.99 (x2.5) because three active-active regions already provide the redundancy; the x2.5 factor on a three-region footprint would double count. GPU: 16 A10-class GPUs x 730 h (SLM, embeddings, reranker, guardrail classifiers; N+1 per region so each region can serve core workloads on SLMs alone, NFR-15) = 11,680 h/month at $1.6 x 1.09."
+  },
+  "engineering": {
+    "roles": [
+      {"role": "architect", "fte": 2, "months": 12},
+      {"role": "ml_engineer", "fte": 6, "months": 12},
+      {"role": "data_engineer", "fte": 5, "months": 12},
+      {"role": "backend_engineer", "fte": 8, "months": 12},
+      {"role": "devops_engineer", "fte": 4, "months": 12},
+      {"role": "security_engineer", "fte": 3, "months": 12},
+      {"role": "qa_engineer", "fte": 4, "months": 12},
+      {"role": "product_manager", "fte": 2, "months": 12},
+      {"role": "designer", "fte": 1, "months": 6}
+    ],
+    "monthly_rate_override": {},
+    "onshore_share": 0.30,
+    "onshore_location": "UK",
+    "contingency_pct": 0.25,
+    "compliance": "multiple",
+    "run_team_fte": 14,
+    "change_mgmt_training_usd": 2500000,
+    "licences_tools_usd_per_year": 911000,
+    "_note": "Blended delivery: 70% India offshore, 30% UK onshore leads/regulated roles (user choice). Contingency 25% (regulated, novel multi-region integration). Compliance uplift 'multiple' 15% (GDPR, EU AI Act, SR 11-7, SEC 17a-4, MAS TRM, PCI). Run team 14 FTE (SRE 6, MLOps 3, eval/prompt owners 2, model-risk monitoring 2, security ops 1), ASSUMED. change_mgmt_training_usd = $2.5M ASSUMED, covering analyst/officer change management and training, independent MRM validation, EU AI Act conformity documentation and external red-team. licences_tools_usd_per_year = $600k tooling (LLM-observability, graph DB, search, eval harness, ASSUMED) + $311k RAG assistant LLM inference, flat from month 1 (conservative: RAG launches in Phase 2). RAG inference derivation: 15,000 active users x 21 days x 12 queries = 3.78M queries/month; 35% semantic-cache hits; 50% of misses on self-hosted SLM (GPU line), 40% Sonnet 5.5, 10% Opus 5.5 at 4,500 in / 450 out tokens, plus 2 Haiku 5.5 guardrail/verifier calls per query = ~$21.4k/month, x1.10 premium x1.10 retry = ~$25.9k/month = $311k/year."
+  },
+  "benefits": {
+    "go_live_month": 9,
+    "ramp_months": 18,
+    "automation_rate": 0.65,
+    "hitl_share_of_remaining": 0.0,
+    "manual_minutes_per_transaction": 408,
+    "loaded_hourly_rate_usd": 56.5,
+    "productive_hours_per_fte_month": 140,
+    "realisation": "redeploy_capacity",
+    "error_cost": {"baseline_error_rate": 0, "reduction_pct": 0, "cost_per_error_usd": 0},
+    "other_annual_benefits_usd": {},
+    "_note": "Benefit mechanics: 408 min = 6.8 h per case (GIVEN, G-1). automation_rate here is the EFFECTIVE time reduction per case, 65% (GIVEN, G-1: -65%). Note -65% of 6.8 h is 2.4 h, not the '<2 h' also stated in G-1. The model uses the more conservative -65%. Loaded rate $56.5/h = $95,000 per analyst per year / 1,680 productive hours (user-selected scale option). Realisation 0.50 = analyst time redeployed to alert backlog, not headcount reduction (user choice). Go-live month 9 = AML pilot in one region (Phase 3); linear ramp over 18 months approximates region-by-region rollout (Phase 4). RAG productivity, SAR quality/penalty avoidance and sanctions false-positive reduction are NOT booked (no sourced baseline); they are upside."
+  },
+  "feasibility": {"technical": 6, "data": 5, "operational": 6, "regulatory": 5}
+}

@@ -121,6 +121,7 @@ Follow the reference conventions (`claude-code-training/.claude/skills/ai-develo
 Written for Claude, Gemini CLI, Antigravity IDE and Cursor. They chain, and each writes into `apps/<use-case>/`:
 
 - `ai-algorithm-model-selector` -> `docs/algorithm-recommendation.md`.
+- `ai-data-strategy` -> `docs/data-strategy/` (data platform and lakehouse pattern, ingestion, medallion layers, table formats, feature store, vector/graph stores, data governance; knowledge from `docs/training/session6 - Data Strategy, Engineering & Governance/`).
 - `ai-system-design-architect` -> `docs/design/` (10 enterprise views + multi-page `.drawio`).
 - `ai-business-strategy-roadmap`, `ai-strategy-transformation-governance` -> `docs/business-strategy-roadmap/` (r-ROI/EMV financial model, TOM/ACMA/MRM).
 - `ai-ml-observability-architect` -> observability designs (OTel, Prometheus, Grafana, remediation).

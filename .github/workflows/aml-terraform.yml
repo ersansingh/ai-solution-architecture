@@ -1,0 +1,48 @@
+# Implements: M0-09, T-51, ADR-7
+# Terraform for globalbank-sovereign-aml-ai-platform (pilot cell NA, dev). Pull requests: fmt, validate without a
+# backend, Trivy config scan. There is deliberately NO plan or apply job yet: both need AWS credentials via OIDC and
+# a state bucket that a human with account access must create first (M0-09 follow-up, decision OD-8 confirmed).
+# Add the plan job and an approval-gated apply job in the same style as churn-terraform.yml once those exist.
+name: aml-terraform
+
+on:
+  pull_request:
+    paths:
+      - "deploy/globalbank-sovereign-aml-ai-platform/terraform/**"
+      - ".github/workflows/aml-terraform.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aml-terraform-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: deploy/globalbank-sovereign-aml-ai-platform/terraform
+
+jobs:
+  static:
+    name: fmt, validate, scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.9.8
+      - run: terraform fmt -recursive -check
+      - name: validate the pilot root
+        run: |
+          terraform -chdir=envs/na/dev init -backend=false -input=false -lockfile=readonly
+          terraform -chdir=envs/na/dev validate
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: config
+          scan-ref: deploy/globalbank-sovereign-aml-ai-platform/terraform
+          severity: HIGH,CRITICAL
+          exit-code: "1"

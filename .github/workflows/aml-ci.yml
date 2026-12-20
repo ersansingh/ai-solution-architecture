@@ -1,0 +1,117 @@
+# Implements: M0-08, FR-GOV-02, T-03
+# Pull-request gate for globalbank-sovereign-aml-ai-platform: lint, types, unit tests (>= 80% coverage), OPA policy
+# tests and the T-03 parity suite, then the image build with an SBOM and a Trivy scan. "aml-ci-ok" is the single
+# check to mark required in branch protection. No cloud credentials are used here.
+# NOT YET DONE (M0-08 remainder): image signing (needs the registry and key decisions, OD-10) and publishing.
+name: aml-ci
+
+on:
+  pull_request:
+    paths:
+      - "apps/globalbank-sovereign-aml-ai-platform/**"
+      - "qe/**/globalbank-sovereign-aml-ai-platform/**"
+      - "deploy/globalbank-sovereign-aml-ai-platform/**"
+      - "libs/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/aml-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/globalbank-sovereign-aml-ai-platform/**"
+      - "qe/**/globalbank-sovereign-aml-ai-platform/**"
+      - "deploy/globalbank-sovereign-aml-ai-platform/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aml-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  OPA_VERSION: "1.23.3"
+
+jobs:
+  check:
+    name: lint, types, unit tests, policy tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Install OPA (pinned, checksum verified)
+        run: |
+          base="https://github.com/open-policy-agent/opa/releases/download/v${OPA_VERSION}"
+          curl -sSLfo opa "${base}/opa_linux_amd64_static"
+          curl -sSLfo opa.sha256 "${base}/opa_linux_amd64_static.sha256"
+          echo "$(awk '{print $1}' opa.sha256)  opa" | sha256sum -c -
+          sudo install -m 0755 opa /usr/local/bin/opa
+          rm -f opa opa.sha256
+      - name: ruff, ruff format, mypy and unit tests for the app and the QE suite
+        run: ./gradlew uvSync :apps:globalbank-sovereign-aml-ai-platform:check :qe:itest:globalbank-sovereign-aml-ai-platform:check
+      - name: OPA format, strict check and unit tests (T-03)
+        run: |
+          opa fmt --fail apps/globalbank-sovereign-aml-ai-platform/policy
+          opa check --strict apps/globalbank-sovereign-aml-ai-platform/policy
+          opa test apps/globalbank-sovereign-aml-ai-platform/policy --coverage --threshold 100 >/dev/null
+      - name: T-03 parity suite and IaC guardrails (OPA half runs because the binary is installed above)
+        env:
+          OPA_BIN: /usr/local/bin/opa
+        run: ./gradlew :qe:itest:globalbank-sovereign-aml-ai-platform:itest
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aml-test-results
+          path: "**/build/test-results/**/*.xml"
+          if-no-files-found: ignore
+          retention-days: 14
+
+  image:
+    name: image build, SBOM and scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require a committed uv.lock
+        run: test -f uv.lock || { echo "::error::uv.lock missing: run ./gradlew uvLock and commit it"; exit 1; }
+      - name: Build image (tag = commit SHA)
+        run: docker build -f apps/globalbank-sovereign-aml-ai-platform/Dockerfile -t "globalbank-sovereign-aml-ai-platform:${GITHUB_SHA}" .
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: globalbank-sovereign-aml-ai-platform:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          ignore-unfixed: true
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: globalbank-sovereign-aml-ai-platform:${{ github.sha }}
+          format: cyclonedx
+          output: sbom.cdx.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aml-sbom
+          path: sbom.cdx.json
+          retention-days: 90
+
+  aml-ci-ok:
+    if: always()
+    needs: [check, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Fail if any job failed or was cancelled
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for r in $RESULTS; do [ "$r" = success ] || { echo "::error::a required job ended as $r"; exit 1; }; done

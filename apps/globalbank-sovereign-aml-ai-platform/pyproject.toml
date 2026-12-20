@@ -1,0 +1,21 @@
+[project]
+name = "globalbank-sovereign-aml-ai-platform"
+version = "0.1.0"
+description = "GlobalBank sovereign multi-region AI platform: AI gateway, compliance RAG assistant and AML investigation agents"
+requires-python = ">=3.12"
+# Runtime dependencies are added by the milestone that first needs them (plan section 9). M0 needs only the health
+# endpoint; M1 adds the gateway stack (LiteLLM, OPA client, Presidio), M2 retrieval clients, M3 LangGraph.
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
+]
+
+[project.scripts]
+globalbank-sovereign-aml-ai-platform = "globalbank_sovereign_aml_ai_platform.__main__:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/globalbank_sovereign_aml_ai_platform"]
