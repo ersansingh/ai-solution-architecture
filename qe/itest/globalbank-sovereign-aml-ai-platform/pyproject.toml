@@ -1,0 +1,12 @@
+[project]
+name = "globalbank-sovereign-aml-ai-platform-itest"
+version = "0.1.0"
+description = "Integration and policy tests for globalbank-sovereign-aml-ai-platform (T-03 routing-policy parity and T-51 IaC guardrails now; Testcontainers suites from M3)"
+requires-python = ">=3.12"
+dependencies = ["globalbank-sovereign-aml-ai-platform"]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+globalbank-sovereign-aml-ai-platform = { workspace = true }

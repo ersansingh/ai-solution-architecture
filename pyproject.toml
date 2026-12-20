@@ -2,7 +2,7 @@
 [tool.uv.workspace]
 # uv rejects a glob match that has no pyproject.toml, and most apps are docs-only today, so apps are listed
 # explicitly: add a line here when an app gets its pyproject.toml.
-members = ["apps/customer-churn-prediction", "libs/*", "qe/*/*"]
+members = ["apps/customer-churn-prediction", "apps/globalbank-sovereign-aml-ai-platform", "libs/*", "qe/*/*"]
 
 [dependency-groups]
 dev = [
