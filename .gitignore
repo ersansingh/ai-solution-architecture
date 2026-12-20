@@ -58,3 +58,8 @@ build-logic/build/
 !*.tfvars.example
 crash.log
 .coverage
+
+# Python bytecode and logs
+__pycache__/
+*.pyc
+*.log
