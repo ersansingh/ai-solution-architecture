@@ -1,0 +1,6 @@
+# Copy to dev.tfvars (git-ignored) and fill in. IDs are not secrets but are kept out of the repo.
+subscription_id          = "00000000-0000-0000-0000-000000000000"
+tenant_id                = "00000000-0000-0000-0000-000000000000"
+github_repository        = "owner/ai-solution-architecture"
+state_storage_account_id = "/subscriptions/<sub>/resourceGroups/rg-churn-tfstate/providers/Microsoft.Storage/storageAccounts/stchurntfstate<suffix>"
+name_suffix              = "ab12c"

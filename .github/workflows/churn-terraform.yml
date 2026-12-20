@@ -1,0 +1,130 @@
+# Implements: T-008, T-009, TC-32, ADR-7
+# Terraform for customer-churn-prediction. Pull requests: fmt, validate (no backend), Trivy config scan, and a
+# plan when the repository variables below exist. Apply is manual (workflow_dispatch) and runs in the GitHub
+# environment `dev`, whose required-reviewer rule is the approval. Nothing here runs `apply` on a push or PR.
+#
+# One-time setup (a human, not this workflow): run deploy/customer-churn-prediction/terraform/bootstrap, then set
+# repository variables AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, AZURE_CLIENT_ID_PLAN, TF_STATE_RESOURCE_GROUP,
+# TF_STATE_STORAGE_ACCOUNT, TF_VAR_name_suffix, TF_VAR_state_storage_account_id and, on the `dev` environment,
+# AZURE_CLIENT_ID_APPLY. These are IDs, not secrets; there are no client secrets (OIDC only).
+#
+# KNOWN LIMITS (review findings H-1, H-2): a GitHub-hosted runner cannot reach the private Key Vault data plane,
+# so `plan`/`apply` cannot refresh or create the CMK key; and the apply identity is Contributor only, so it cannot
+# create role assignments or Entra objects. Until a VNet runner and a scoped RBAC-admin grant exist (decisions
+# for the platform lead), the first apply and any change to modules/identity are done by a human.
+name: churn-terraform
+
+on:
+  pull_request:
+    paths:
+      - "deploy/customer-churn-prediction/terraform/**"
+      - ".github/workflows/churn-terraform.yml"
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "apply-dev" to apply the dev foundation'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: churn-terraform-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+    working-directory: deploy/customer-churn-prediction/terraform
+
+jobs:
+  static:
+    name: fmt, validate, scan
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.9.8
+      - run: terraform fmt -recursive -check
+      - name: validate each root
+        run: |
+          for d in bootstrap envs/dev; do
+            terraform -chdir="$d" init -backend=false -input=false
+            terraform -chdir="$d" validate
+          done
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: config
+          scan-ref: deploy/customer-churn-prediction/terraform
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+
+  plan:
+    name: plan (dev)
+    if: github.event_name == 'pull_request' && vars.AZURE_CLIENT_ID_PLAN != ''
+    needs: static
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID_PLAN }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TF_VAR_tenant_id: ${{ vars.AZURE_TENANT_ID }}
+      TF_VAR_github_repository: ${{ github.repository }}
+      TF_VAR_name_suffix: ${{ vars.TF_VAR_name_suffix }}
+      TF_VAR_state_storage_account_id: ${{ vars.TF_VAR_state_storage_account_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.9.8
+      - run: |
+          terraform -chdir=envs/dev init -input=false \
+            -backend-config="resource_group_name=${{ vars.TF_STATE_RESOURCE_GROUP }}" \
+            -backend-config="storage_account_name=${{ vars.TF_STATE_STORAGE_ACCOUNT }}"
+          terraform -chdir=envs/dev plan -input=false -lock-timeout=5m -no-color
+
+  apply:
+    name: apply (dev, approval required)
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm == 'apply-dev' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID_APPLY }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TF_VAR_tenant_id: ${{ vars.AZURE_TENANT_ID }}
+      TF_VAR_github_repository: ${{ github.repository }}
+      TF_VAR_name_suffix: ${{ vars.TF_VAR_name_suffix }}
+      TF_VAR_state_storage_account_id: ${{ vars.TF_VAR_state_storage_account_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.9.8
+      - run: |
+          terraform -chdir=envs/dev init -input=false \
+            -backend-config="resource_group_name=${{ vars.TF_STATE_RESOURCE_GROUP }}" \
+            -backend-config="storage_account_name=${{ vars.TF_STATE_STORAGE_ACCOUNT }}"
+          terraform -chdir=envs/dev apply -input=false -auto-approve -lock-timeout=10m

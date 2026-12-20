@@ -41,3 +41,20 @@ AGENTS.md
 *.gate.lock*
 
 .DS_Store
+# Mono-repo build outputs
+.gradle/
+build/
+build-logic/build/
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+.coverage

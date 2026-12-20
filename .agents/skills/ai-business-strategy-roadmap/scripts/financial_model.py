@@ -382,15 +382,15 @@ def report(inp: dict, card: dict) -> str:
     L.append(f"Cloud: **{loc.get('cloud_provider')} / {loc.get('cloud_region')}** (group {base['groups']['cloud']}); LLM: **{loc.get('llm_provider')} / {loc.get('llm_model')}**; "
              f"Engineering: **{loc.get('engineering_location')}** (group {base['groups']['engineering']}); Ops staff: **{loc.get('ops_staff_location')}**.\n")
     L.append("## 1. Capex (one-time build)\n")
-    L.append("| Role | FTE | Months | Monthly rate | Cost |\n| :-- | --: | --: | --: | --: |")
+    L.append("| Role | FTE | Months | Monthly rate | Cost |\n| :--- | ---: | ---: | ---: | ---: |")
     for r in base["engineering_rows"]:
         L.append(f"| {r['role']} | {r['fte']} | {r['months']} | {usd(r['monthly_rate'])} | {usd(r['cost'])} |")
     cb = base["capex_breakdown"]
-    L.append(f"\n| Capex item | Amount |\n| :-- | --: |\n| Engineering incl. {cb['contingency_pct']:.0%} contingency + {cb['compliance_uplift_pct']:.0%} compliance | {usd(cb['engineering_incl_contingency'])} |\n"
+    L.append(f"\n| Capex item | Amount |\n| :--- | ---: |\n| Engineering incl. {cb['contingency_pct']:.0%} contingency + {cb['compliance_uplift_pct']:.0%} compliance | {usd(cb['engineering_incl_contingency'])} |\n"
              f"| Change mgmt / training | {usd(cb['change_mgmt'])} |\n| Initial corpus ingestion (OCR + embeddings) | {usd(cb['corpus_ingestion'])} |\n| **Total Capex** | **{usd(base['capex'])}** |\n")
     t = base["totals_horizon"]
     L.append(f"## 2. Opex ({H}-month totals)\n")
-    L.append("| Cost line | Total |\n| :-- | --: |")
+    L.append("| Cost line | Total |\n| :--- | ---: |")
     for k, label in [("llm", "LLM inference"), ("ingest", "OCR + embeddings (ongoing)"), ("storage", "Object + relational storage"), ("vector", "Vector DB"),
                      ("compute", "App compute (HA/env adjusted)"), ("gpu", "GPU"), ("network", "Network egress"), ("overhead", "Observability + security + support"),
                      ("run_team", "Run team (MLOps/support)"), ("licences", "Licences & tools")]:
@@ -398,10 +398,10 @@ def report(inp: dict, card: dict) -> str:
     ue = base["unit_economics"]
     L.append(f"\nLLM cost per call {ue['llm_cost_per_call']:.5f}; per transaction {ue['llm_cost_per_txn']:.5f}. Steady-state all-in run cost per processed transaction (month 24): {base['steady_state_cost_per_txn']:.4f}.\n")
     L.append("## 3. Benefits (horizon totals)\n")
-    L.append(f"| Benefit line | Total |\n| :-- | --: |\n| Labor time saved (x realisation) | {usd(t['benefit_labor'])} |\n| Error / rework reduction | {usd(t['benefit_error'])} |\n| Other (loss avoidance, retention) | {usd(t['benefit_other'])} |\n")
+    L.append(f"| Benefit line | Total |\n| :--- | ---: |\n| Labor time saved (x realisation) | {usd(t['benefit_labor'])} |\n| Error / rework reduction | {usd(t['benefit_error'])} |\n| Other (loss avoidance, retention) | {usd(t['benefit_other'])} |\n")
     L.append("## 4. Returns\n")
     L.append(f"Weighted feasibility **{base['feasibility_score']:.1f}/10** -> Ps **{base['ps']:.0%}**\n")
-    L.append("| Window | TCO | Benefits | Net | ROI | Risk-adj benefits | r-ROI | EMV |\n| :-- | --: | --: | --: | --: | --: | --: | --: |")
+    L.append("| Window | TCO | Benefits | Net | ROI | Risk-adj benefits | r-ROI | EMV |\n| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
     for n, w_ in base["windows"].items():
         L.append(f"| {n} months | {usd(w_['tco'])} | {usd(w_['benefit'])} | {usd(w_['net'])} | {pct(w_['roi'])} | {usd(w_['benefit_risk_adj'])} | {pct(w_['r_roi'])} | {usd(w_['emv'])} |")
     pb = base["payback_month"]
@@ -411,22 +411,22 @@ def report(inp: dict, card: dict) -> str:
              f"Cumulative-cash payback: **{'month ' + str(pb) if pb else 'not within horizon'}** | "
              f"Simple payback (12M TCO / avg monthly benefit): **{f'{sp:.1f} months' if sp else 'n/a'}**\n")
     L.append("## 5. Scenarios\n")
-    L.append("| Scenario | Ps | 12M r-ROI | 36M NPV | Payback |\n| :-- | --: | --: | --: | --: |")
+    L.append("| Scenario | Ps | 12M r-ROI | 36M NPV | Payback |\n| :--- | ---: | ---: | ---: | ---: |")
     for name, m in sc.items():
         L.append(f"| {name} | {m['ps']:.0%} | {pct(m['windows'][12]['r_roi'])} | {usd(m['npv'])} | {m['payback_month'] or 'n/a'} |")
     L.append("\n## 6. Sensitivity (one driver at a time)\n")
-    L.append("| Case | NPV | 12M ROI | Payback month |\n| :-- | --: | --: | --: |")
+    L.append("| Case | NPV | 12M ROI | Payback month |\n| :--- | ---: | ---: | ---: |")
     for s in sensitivity(inp, card, base):
         L.append(f"| {s['case']} | {usd(s['npv'])} | {pct(s['roi_12m'])} | {s['payback_month'] or 'n/a'} |")
     cap = base["capex"]
     L.append("\n## 7. Stage-gate capital release (of 12M TCO)\n")
     tco12 = base["windows"][12]["tco"]
-    L.append("| Gate | % | Amount |\n| :-- | --: | --: |")
+    L.append("| Gate | % | Amount |\n| :--- | ---: | ---: |")
     for g, p in [("Gate 0 Discovery", .10), ("Gate 1 Seed/POC", .20), ("Gate 2 Pilot", .40), ("Gate 3 Scale", .30)]:
         L.append(f"| {g} | {p:.0%} | {usd(tco12 * p)} |")
     L.append(f"\nDownside capital used in EMV = Capex {usd(cap)}.\n")
     L.append("## 8. Assumptions register (ASSUMED = not supplied by user)\n")
-    L.append("| Item | Value | Source |\n| :-- | :-- | :-- |")
+    L.append("| Item | Value | Source |\n| :--- | :--- | :--- |")
     for n, v, s in base["assumptions"]:
         L.append(f"| {n} | {v} | {s} |")
     flags = base["assumed_missing_flags"]

@@ -1,0 +1,25 @@
+# Implements: T-002
+name: Set up mono-repo toolchain
+description: Java for Gradle, uv with Python 3.12, and the Gradle cache (written only on main).
+inputs:
+  cache-read-only:
+    description: Read the Gradle cache without writing it ("true" everywhere except main).
+    required: false
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: "21"
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.13.17"
+        python-version: "3.12"
+        enable-cache: true
+        cache-dependency-glob: uv.lock
+    - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      with:
+        cache-read-only: ${{ inputs.cache-read-only }}
+        add-job-summary: on-failure

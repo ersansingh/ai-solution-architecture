@@ -4,51 +4,21 @@ Welcome to the **Enterprise AI Solution Architecture** repository! This reposito
 
 ---
 
-## 🚀 Key Architectural Modules & Labs
+## 🗂️ Mono-repo Layout
 
-### 🧠 [Lab 1: AI Algorithm & Model Selection](ai-solution-architecture/lab1-ai-algorithm-selection/)
-A structured 15-section framework and 10-dimension evaluation matrix for analyzing business requirements and selecting optimal AI algorithms across Supervised, Unsupervised, Deep Learning, Reinforcement Learning, and Generative AI paradigms.
-* **Lab 1.1**: [Customer Churn Prediction](ai-solution-architecture/lab1-ai-algorithm-selection/use-cases/lab1.1-customer-churn-prediction/) (GBDTs / XGBoost / LightGBM)
-* **Lab 1.2**: [Dynamic Pricing Engine](ai-solution-architecture/lab1-ai-algorithm-selection/use-cases/lab1.2-dynamic-pricing-engine/) (Contextual Bandits / LinUCB / Offline RL)
-* **Lab 1.3**: [Enterprise Contract Analysis RAG](ai-solution-architecture/lab1-ai-algorithm-selection/use-cases/lab1.3-enterprise-contract-rag/) (Hybrid Search + Reranker + LLMs)
-* **Lab 1.4**: [Network Intrusion & Zero-Day Anomaly Detection](ai-solution-architecture/lab1-ai-algorithm-selection/use-cases/lab1.4-network-anomaly-detection/) (Extended Isolation Forest + VAE + UMAP)
-* **Lab 1.5**: [High-Speed Industrial Defect Detection](ai-solution-architecture/lab1-ai-algorithm-selection/use-cases/lab1.5-industrial-defect-detection/) (YOLOv8 / RT-DETR Edge Vision)
+```text
+apps/<use-case>/          one folder per use case: docs/ (requirements, algorithm, design, strategy, plan); code when implemented
+  customer-churn-prediction/, invoice-po-reconciliation/, ai-observability/, idp-insurance-claims/, ...
+libs/                     shared libraries (common-<concern>) - add as a second app needs shared code
+qe/                       integration / e2e / non-functional / A-B suites per use case
+deploy/<use-case>/        that app's deployment assets (Terraform, Helm, compose); shared modules added when needed
+build-logic/, settings.gradle.kts, build.gradle.kts, gradlew   Gradle build (auto-discovers apps/*, libs/*, qe/*/*)
+pyproject.toml, ruff.toml, mypy.ini, .python-version            uv workspace + shared Python tooling (3.12)
+docs/                     training material and requirement samples
+.agents/skills/           agent skills that produce each stage's artifacts
+```
 
----
-
-### 🏛️ [Lab 2: Enterprise AI System Design & Architecture](ai-solution-architecture/lab2-ai-system-designs/)
-Comprehensive enterprise architecture specs detailing the **10 Crucial Enterprise AI Views** (Logical, Infrastructure, Security, Observability, CI/CD Pipeline, Data Privacy Governance, High Availability & Fallback, Multi-Agent Orchestration, FinOps Caching, and Model Governance HITL) along with importable multi-page `.drawio` XML files.
-* **Lab 2.1**: [Intelligent Data Processing (IDP)](ai-solution-architecture/lab2-ai-system-designs/lab2.1-intelligent-data-processing/)
-* **Lab 2.2**: [Enterprise RAG Architecture](ai-solution-architecture/lab2-ai-system-designs/lab2.2-enterprise-rag/)
-* **Lab 2.4**: [Enterprise SaaS AI Platform](ai-solution-architecture/lab2-ai-system-designs/lab2.4-saas-ai-platform/)
-* **Lab 2.5**: [Multi-Cloud Financial AI Architecture](ai-solution-architecture/lab2-ai-system-designs/lab2.5-multi-cloud-finance/)
-* **Lab 2.6**: [Multi-Region Banking AI Platform](ai-solution-architecture/lab2-ai-system-designs/lab2.6-multi-region-banking-ai-platform/)
-
----
-
-### 📈 [Lab 4: Enterprise AI Business Strategy & Roadmaps](file:///c:/Users/dell/IdeaProjects/ai-solution-architecture/lab-ai-business-strategy/)
-Executive-ready AI business cases, multi-factor feasibility scoring, risk-adjusted financial models (r-ROI, EMV), target operating models (TOM), capability maturity assessments (ACMA), model risk management (MRM), and transformation roadmaps.
-* **Lab 4.1**: [Automated Insurance Claims Processing](file:///c:/Users/dell/IdeaProjects/ai-solution-architecture/lab-ai-business-strategy/use-cases/use-case-1-claims-processing/)
-* **Lab 4.2**: [Customer Support Co-Pilot & STP Engine](file:///c:/Users/dell/IdeaProjects/ai-solution-architecture/lab-ai-business-strategy/use-cases/use-case-2-customer-support-copilot/)
-* **Lab 4.3**: [Enterprise AI Transformation & Governance (Aegis Global Insurance)](file:///c:/Users/dell/IdeaProjects/ai-solution-architecture/lab-ai-business-strategy/use-cases/use-case-3-enterprise-insurance-transformation/)
-
----
-
-### ⚙️ [Lab 5: Model Training, Serving & MLOps Automation](ai-solution-architecture/lab5-model-training-serving/)
-Full lifecycle MLOps implementation built on AWS SageMaker:
-* **Lab 5.1**: [SageMaker Customer Churn Pipeline](ai-solution-architecture/lab5-model-training-serving/lab5.1-aws-sagemaker/) featuring an 11-phase implementation guide, training data samples, hyperparameter tuning, model registry, container deployment, and automated retraining pipelines.
-
----
-
-### 🛡️ [Lab 6: Multi-Cloud Enterprise AI Observability & Governance](ai-solution-architecture/lab6-observability-governance/)
-Production-grade telemetry framework integrating the AWS Ecosystem, OpenTelemetry (OTel Gateway), Observe Inc. (for logs and trace datasets), Prometheus, and Grafana.
-* **Lab 6.1**: [AWS 5-Part Observability Architecture](ai-solution-architecture/lab6-observability-governance/lab6.1-observability-aws/)
-  * *Part 1*: Infrastructure & Compute Observability (NVIDIA DCGM GPU metrics, EKS pod health, ADOT daemonsets).
-  * *Part 2*: Data & Feature Observability (AWS Deequ PySpark quality checks, Glue Schema Registry, SageMaker PSI feature drift).
-  * *Part 3*: Model Performance Observability (SageMaker Data Capture, Ground-Truth join engine, Accuracy/Precision/Recall/F1/ECE scores).
-  * *Part 4*: Generative AI & LLM Observability (Judge LLM RAG Groundedness/Recall/Precision, Bedrock Guardrails, Prompt Injection scanning, Token cost accounting).
-  * *Part 5*: Business, Security, Compliance & Closed-Loop Remediation (AWS CloudTrail, Config, Macie PII, Cost/ROI metrics, Step Functions auto-rollback & retraining).
-* **Lab 6.3**: [Multi-Cloud AI Observability Framework](ai-solution-architecture/lab6-observability-governance/lab6.3-enterprise-muti-cloud-ai-observability/) spanning AWS, Microsoft Azure, Google Cloud Platform (GCP), and On-Premises GPU clusters.
+Each use case moves through: algorithm selection -> system design -> business strategy -> engineering plan -> implementation, all inside its `apps/<use-case>/` folder. See `CLAUDE.md` for build commands.
 
 ---
 
@@ -56,7 +26,7 @@ Production-grade telemetry framework integrating the AWS Ecosystem, OpenTelemetr
 
 This repository exposes specialized AI skills for AI coding assistants (Gemini CLI, Antigravity IDE, Cursor, Claude):
 
-1. **`ai-algorithm-selector`** ([`SKILL.md`](file:///c:/Users/dell/IdeaProjects/ai-solution-architecture/.agents/skills/ai-algorithm-selector/SKILL.md)): Analyzes problem statements and outputs standard 15-section algorithm recommendation reports.
+1. **`ai-algorithm-model-selector`** ([`SKILL.md`](file:///c:/Users/dell/IdeaProjects/ai-solution-architecture/.agents/skills/ai-algorithm-model-selector/SKILL.md)): Analyzes problem statements and outputs standard 15-section algorithm recommendation reports.
 2. **`ai-system-design-architect`** ([`SKILL.md`](file:///c:/Users/dell/IdeaProjects/ai-solution-architecture/.agents/skills/ai-system-design-architect/SKILL.md)): Generates complete 10-view enterprise system designs, Terraform IaC, CI/CD YAML, and multi-page `.drawio` XML files.
 3. **`ai-business-strategy-roadmap`** ([`SKILL.md`](file:///c:/Users/dell/IdeaProjects/ai-solution-architecture/.agents/skills/ai-business-strategy-roadmap/SKILL.md)): Generates quantitative AI business cases, multi-factor feasibility, risk-adjusted ROI (r-ROI, EMV), and stage-gate funding roadmaps.
 4. **`ai-strategy-transformation-governance`** ([`SKILL.md`](file:///c:/Users/dell/IdeaProjects/ai-solution-architecture/.agents/skills/ai-strategy-transformation-governance/SKILL.md)): Guides enterprise Target Operating Models (TOM), AI Capability Maturity Assessments (ACMA), EU AI Act / NAIC Model Risk Management (MRM), ADKAR change management, and 36-month multi-horizon adoption roadmaps.
@@ -129,7 +99,7 @@ gemini mcp disable github
 ai-solution-architecture/
 ├── .agents/
 │   └── skills/
-│       ├── ai-algorithm-selector/             # Algorithm Selection Skill
+│       ├── ai-algorithm-model-selector/             # Algorithm Selection Skill
 │       ├── ai-system-design-architect/         # System Design & Draw.io Skill
 │       └── ai-ml-observability-architect/      # Multi-Cloud Observability Skill
 ├── lab1-ai-algorithm-selection/

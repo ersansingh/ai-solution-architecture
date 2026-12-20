@@ -62,7 +62,7 @@ Every requirement maps to: design component(s) (name the diagram page), the algo
 6. Plan environments, IaC, CI/CD, release, rollback, migration and run-readiness (runbooks, alerts, on-call).
 
 ## Step 6 - Write the plan with the template
-Fill [`templates/engineering-implementation-plan-template.md`](templates/engineering-implementation-plan-template.md) in full. Save to `lab-engineering-implementation/<use-case>/engineering-implementation-plan.md` unless the user names a location. Use repository-relative links to the inputs.
+Fill [`templates/engineering-implementation-plan-template.md`](templates/engineering-implementation-plan-template.md) in full. Save to `apps/<use-case>/docs/engineering-implementation-plan.md` unless the user names a location. Use repository-relative links to the inputs.
 
 ## Step 7 - Self-check, then report
 Before reporting, verify and tick each item in the template's "Plan quality checklist". In the chat reply give: file path, 5-8 lines on what the plan concludes, the highest-severity gaps found, decisions needed from the user, and anything not verified.

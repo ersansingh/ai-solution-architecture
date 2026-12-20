@@ -1,0 +1,88 @@
+{
+  "project": "Telecom Customer Churn Prediction Platform",
+  "currency": "USD",
+  "horizon_months": 36,
+  "discount_rate": 0.1,
+  "location": {
+    "cloud_provider": "azure",
+    "cloud_region": "centralindia",
+    "dr_region": "southindia",
+    "llm_provider": "none (GBDT model, no LLM)",
+    "llm_model": "n/a",
+    "engineering_location": "INDIA",
+    "ops_staff_location": "INDIA"
+  },
+  "llm": {
+    "input_usd_per_mtok": 0,
+    "output_usd_per_mtok": 0,
+    "cache_hit_rate": 0.0,
+    "cache_read_price_ratio": 0.1,
+    "regional_premium_pct": 0.0,
+    "retry_overhead_pct": 0.0,
+    "_note": "No LLM in the recommended design (LightGBM + SHAP). Zero prices are intentional, not a default."
+  },
+  "workload": {
+    "transactions_per_month": 18000000,
+    "annual_growth_pct": 0.05,
+    "peak_to_avg": 3.0,
+    "llm_calls_per_transaction": 0,
+    "avg_input_tokens": 0,
+    "avg_output_tokens": 0,
+    "documents_per_month": 180000,
+    "avg_doc_pages": 0,
+    "avg_doc_mb": 1.0,
+    "initial_corpus_gb": 10000,
+    "embedding_tokens_per_page": 0,
+    "embedding_usd_per_mtok": 0,
+    "retention_months": 60,
+    "vector_index_overhead": 1.0,
+    "vector_footprint_ratio": 0.0018,
+    "egress_gb_per_month": 500,
+    "_note": "'transaction' = one customer scored per month (18M active customers). 'documents' = proxy for ~900M activity records/month (~175 GB). vector_* models the Feast online store (~36 GB)."
+  },
+  "infra": {
+    "app_compute_tier": "medium",
+    "availability": "99.95",
+    "environments": "prod_plus_staging",
+    "gpu_hours_per_month": 0,
+    "gpu_class": "a10",
+    "unit_prices": {
+      "app_compute_monthly": 6000
+    }
+  },
+  "engineering": {
+    "roles": [
+      {"role": "architect", "fte": 0.5, "months": 7},
+      {"role": "ml_engineer", "fte": 2, "months": 7},
+      {"role": "data_engineer", "fte": 3, "months": 7},
+      {"role": "backend_engineer", "fte": 1, "months": 7},
+      {"role": "devops_engineer", "fte": 1, "months": 7},
+      {"role": "qa_engineer", "fte": 1, "months": 6},
+      {"role": "product_manager", "fte": 0.5, "months": 7}
+    ],
+    "monthly_rate_override": {},
+    "onshore_share": 0.0,
+    "onshore_location": "US",
+    "contingency_pct": 0.15,
+    "compliance": "gdpr",
+    "run_team_fte": null,
+    "change_mgmt_training_usd": 60000,
+    "licences_tools_usd_per_year": 36000
+  },
+  "benefits": {
+    "go_live_month": 8,
+    "ramp_months": 6,
+    "automation_rate": 0.0,
+    "hitl_share_of_remaining": 0.0,
+    "manual_minutes_per_transaction": 0.0,
+    "loaded_hourly_rate_usd": 10,
+    "productive_hours_per_fte_month": 140,
+    "realisation": "redeploy_capacity",
+    "error_cost": {"baseline_error_rate": 0, "reduction_pct": 0, "cost_per_error_usd": 0},
+    "other_annual_benefits_usd": {
+      "net_retained_margin_after_offer_cost": 12420000
+    },
+    "_note": "Net retained margin = 18M x (18% - 14%) = 720K fewer churners; x 25% attribution to this model = 180K retained; x USD 45 ARPU x 12 x 35% margin = USD 34.02M; minus offers (180K / 25% save rate = 720K offers x USD 30 = USD 21.6M) = USD 12.42M per year at full ramp. ARPU, margin, attribution, offer cost and save rate are ASSUMED."
+  },
+  "feasibility": {"technical": 8, "data": 7, "operational": 7, "regulatory": 7}
+}

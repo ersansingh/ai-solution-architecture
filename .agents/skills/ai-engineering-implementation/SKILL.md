@@ -53,7 +53,7 @@ If no plan exists, stop and tell the user to run `ai-engineering-implementation-
 All generated work lives in one folder per use case, next to the plan:
 
 ```text
-lab-engineering-implementation/<use-case>/implementation/
+apps/<use-case>/
   README.md                    # how to set up, run, test (written by developer, checked by reviewer)
   engineering-profile.md       # conventions; from developer-engineering template if installed
   api/  schemas/  policies/    # contracts first (developer)

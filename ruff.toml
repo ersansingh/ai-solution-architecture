@@ -1,0 +1,11 @@
+line-length = 120
+# First-party roots, so import sorting gives the same answer from any working directory.
+src = ["apps/*/src", "libs/*/src", "qe/*/*/src"]
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "N", "SIM", "RUF"]
+
+[lint.per-file-ignores]
+"**/tests/**" = ["S101", "S105", "S106", "S108"]
+

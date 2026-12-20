@@ -1,0 +1,3 @@
+# Self-hosted runners inside each environment's VPC (the API is reachable only on the internal ALB).
+self-hosted-runner:
+  labels: [vpc-dev, vpc-test, vpc-pre-prod, vpc-prod]

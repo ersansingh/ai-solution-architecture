@@ -1,0 +1,17 @@
+[project]
+name = "customer-churn-prediction"
+version = "0.1.0"
+description = "90-day customer churn scoring: features, training, scoring, batch, publishing and monitoring"
+requires-python = ">=3.12"
+# Runtime dependencies are added by the milestone that first needs them (M1: pyspark, feast, mlflow; M3: fastapi/kserve).
+dependencies = []
+
+[project.scripts]
+customer-churn-prediction = "customer_churn_prediction.__main__:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/customer_churn_prediction"]

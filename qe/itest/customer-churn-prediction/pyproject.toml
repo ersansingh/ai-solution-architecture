@@ -1,0 +1,12 @@
+[project]
+name = "customer-churn-prediction-itest"
+version = "0.1.0"
+description = "Integration and policy tests for customer-churn-prediction (IaC guardrails now; Testcontainers suites from M3)"
+requires-python = ">=3.12"
+dependencies = ["customer-churn-prediction"]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+customer-churn-prediction = { workspace = true }

@@ -1,0 +1,36 @@
+# uv workspace root (virtual: it is not a package itself). See monorepo-conventions.md §3 and §5.
+[tool.uv.workspace]
+# uv rejects a glob match that has no pyproject.toml, and most apps are docs-only today, so apps are listed
+# explicitly: add a line here when an app gets its pyproject.toml.
+members = ["apps/customer-churn-prediction", "libs/*", "qe/*/*"]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28",
+    "pyyaml>=6.0",
+    "types-pyyaml>=6.0",
+    "mypy>=1.13",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=6.0",
+    "ruff>=0.8",
+]
+
+[tool.pytest.ini_options]
+addopts = "--import-mode=importlib --strict-markers -ra"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "covers(*ids): plan task, requirement, acceptance-criterion or control IDs this test verifies",
+    "live: needs real external services; excluded from unit runs",
+    "needs_task(*task_ids): skip until the app implements these plan tasks (common_testkit gates)",
+    "docker: needs a Docker daemon (Testcontainers)",
+]
+
+[tool.coverage.run]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError", "\\.\\.\\."]

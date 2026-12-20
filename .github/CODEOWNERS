@@ -1,0 +1,6 @@
+# Review routing. Replace the owner with real teams before enabling "require code owner review".
+*                       @ersansingh
+/.github/               @ersansingh
+/deploy/                @ersansingh
+/build-logic/           @ersansingh
+/libs/                  @ersansingh
